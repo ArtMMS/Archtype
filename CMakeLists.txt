@@ -164,12 +164,15 @@ add_library(archtype
 )
 add_library(Archtype::archtype ALIAS archtype)
 
-# Engine shaders (2D and 3D renderers), compiled into the library as C arrays
+# Engine shaders (2D and 3D renderers, and the sky), compiled into the
+# library as C arrays
 archtype_embed_shaders(archtype
     src/renderer/shaders/renderer2d.vert
     src/renderer/shaders/renderer2d.frag
     src/renderer/shaders/renderer3d.vert
     src/renderer/shaders/renderer3d.frag
+    src/renderer/shaders/sky.vert
+    src/renderer/shaders/sky.frag
 )
 
 target_include_directories(archtype

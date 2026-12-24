@@ -9,13 +9,14 @@
 #include "archtype/renderer/material.h"
 #include "archtype/renderer/mesh.h"
 #include "archtype/renderer/renderer.h"
+#include "archtype/renderer/sky.h"
 
 AT_EXTERN_C_BEGIN
 
 /*
  * 3D renderer: draws meshes in world space, seen through an at_camera3d,
- * lit by directional, point and spot lights, with the engine's built-in
- * shaders. Games don't write shaders or pipelines for it.
+ * lit by directional, point and spot lights, in front of a sky, with the
+ * engine's built-in shaders. Games don't write shaders or pipelines for it.
  *
  * Nothing is drawn right away: meshes and lights are collected between
  * begin and end, and at_renderer3d_end draws them all.
@@ -53,16 +54,21 @@ AT_EXTERN_C_BEGIN
  * passes gets a default sun, so meshes are never left in the dark; after
  * that, a pass without lights only has the ambient light.
  *
+ * Sky (at_renderer3d_set_sky, see sky.h): a setting too. It doesn't light
+ * anything by itself: add the lights and the ambient light that match it.
+ * Only the first pass of a frame draws it.
+ *
  * Normal maps (at_material.normal_texture) need the mesh's tangents: the
  * engine's meshes and loaded models have them. See material.h.
  *
  * Draw order: opaque meshes first, sorted to change pipelines and
  * textures as little as possible; they test and write the depth buffer,
- * so they hide each other correctly in any order. Then transparent
- * meshes, from the farthest to the nearest (by the position of each
- * object's origin), so each one blends over what is behind it. They test
- * the depth buffer but don't write it. Transparent objects that cross
- * each other can still look wrong: sorting is per object, not per pixel.
+ * so they hide each other correctly in any order. Then the sky, where no
+ * opaque mesh was drawn. Then transparent meshes, from the farthest to the
+ * nearest (by the position of each object's origin), so each one blends
+ * over what is behind it. They test the depth buffer but don't write it.
+ * Transparent objects that cross each other can still look wrong: sorting
+ * is per object, not per pixel.
  *
  * The 2D renderer doesn't test depth, so 2D drawn after at_renderer3d_end
  * goes on top, like a HUD.
@@ -144,13 +150,23 @@ AT_API void at_renderer3d_add_directional_light(at_renderer3d *renderer3d,
 AT_API void at_renderer3d_add_point_light(at_renderer3d *renderer3d, const at_point_light *light);
 AT_API void at_renderer3d_add_spot_light(at_renderer3d *renderer3d, const at_spot_light *light);
 
+/* ------------------------------------------------------------------------ */
+/* Settings: they stay until changed, and can be changed at any time        */
+/* ------------------------------------------------------------------------ */
+
 /* Light that reaches every surface from all around, so the sides facing  */
 /* away from the lights aren't black: sky on faces pointing up, ground on */
 /* faces pointing down, blended in between. Colors are sRGB, multiplied   */
-/* by intensity. Stays until changed; can be called at any time. The      */
-/* default is a soft bluish sky over a dark ground.                       */
+/* by intensity. The default is a soft bluish sky over a dark ground.     */
 AT_API void at_renderer3d_set_ambient(at_renderer3d *renderer3d, at_color sky, at_color ground,
                                       float intensity);
+
+/* The sky behind the scene (copied; see sky.h). NULL, the default, draws */
+/* no sky: the renderer's clear color shows.                              */
+AT_API void at_renderer3d_set_sky(at_renderer3d *renderer3d, const at_sky *sky);
+
+/* The current sky (type AT_SKY_NONE if there is none). */
+AT_API at_sky at_renderer3d_get_sky(const at_renderer3d *renderer3d);
 
 AT_EXTERN_C_END
 
