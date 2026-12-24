@@ -36,8 +36,10 @@ layout(set = 0, binding = 0) uniform Frame {
     SpotLight        spot[MAX_SPOT_LIGHTS];
 } frame;
 
-// Set 1: the material's texture (sRGB textures are read as linear colors)
+// Set 1: the material's textures. Color textures in sRGB are read as linear
+// colors; the normal map is linear data (directions).
 layout(set = 1, binding = 0) uniform sampler2D base_texture;
+layout(set = 1, binding = 1) uniform sampler2D normal_texture;
 
 layout(push_constant) uniform Object {
     mat4 model;
@@ -50,6 +52,7 @@ layout(push_constant) uniform Object {
 layout(location = 0) in vec3 in_world_position;
 layout(location = 1) in vec3 in_normal;
 layout(location = 2) in vec2 in_uv;
+layout(location = 3) in vec4 in_tangent;
 
 layout(location = 0) out vec4 out_color;
 
@@ -57,6 +60,23 @@ layout(location = 0) out vec4 out_color;
 // linear space; the sRGB swapchain converts the result back.
 vec3 srgb_to_linear(vec3 c) {
     return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
+// The surface's normal: the mesh's, tilted by the normal map. The map's
+// colors are directions in the surface's own space: red along the tangent
+// (+u), green along the bitangent (up in the image), blue out of the
+// surface.
+vec3 surface_normal(vec3 normal, vec3 mapped, float strength) {
+    vec3 tangent = in_tangent.xyz - normal * dot(normal, in_tangent.xyz);
+    if (strength <= 0.0 || dot(tangent, tangent) < 1e-10) {
+        return normal; // No normal map, or no tangent to place it with
+    }
+    tangent = normalize(tangent);
+    vec3 bitangent = cross(normal, tangent) * (in_tangent.w < 0.0 ? -1.0 : 1.0);
+
+    vec3 direction = mapped * 2.0 - 1.0;
+    direction.xy  *= strength;
+    return normalize(tangent * direction.x + bitangent * direction.y + normal * direction.z);
 }
 
 // Blinn-Phong: diffuse light, brightest on faces turned toward the light,
@@ -83,14 +103,19 @@ float distance_falloff(float distance, float range) {
 }
 
 void main() {
-    float specular     = object.params.x;
-    float shininess    = object.params.y;
-    float alpha_cutoff = object.params.z;
-    bool  unlit        = object.params.w > 0.5;
+    float specular        = object.params.x;
+    float shininess       = object.params.y;
+    float alpha_cutoff    = object.params.z;
+    bool  unlit           = object.params.w < -0.5;
+    float normal_strength = max(object.params.w, 0.0);
+
+    // Both textures are read here, outside any branch, so their mipmaps
+    // are chosen correctly
+    vec4 texel  = texture(base_texture, in_uv);
+    vec3 mapped = texture(normal_texture, in_uv).xyz;
 
     // Surface color: the material color times its texture
-    vec4 base = vec4(srgb_to_linear(object.base_color.rgb), object.base_color.a)
-              * texture(base_texture, in_uv);
+    vec4 base = vec4(srgb_to_linear(object.base_color.rgb), object.base_color.a) * texel;
 
     // Holes (fences, leaves): these pixels are not drawn at all
     if (base.a < alpha_cutoff) {
@@ -105,7 +130,7 @@ void main() {
     }
 
     // Double-sided materials: the back face is lit as a surface facing us
-    vec3 normal = normalize(in_normal);
+    vec3 normal = surface_normal(normalize(in_normal), mapped, normal_strength);
     if (!gl_FrontFacing) {
         normal = -normal;
     }

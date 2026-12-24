@@ -144,3 +144,8 @@ archtype_add_assets(models3d_c models
     c/models3d/crate.obj
     c/models3d/crate.mtl
 )
+
+# 3D normal maps: bricks, tiles and hammered metal made by code, on flat
+# faces, lit by a moving light; N turns the normal maps on and off
+add_executable(normalmaps3d_c c/normalmaps3d/main.c)
+target_link_libraries(normalmaps3d_c PRIVATE Archtype::archtype)

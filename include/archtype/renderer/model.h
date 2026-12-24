@@ -109,9 +109,10 @@ typedef struct at_model at_model;
 /* Loads a model file (by its extension: .obj). Returns NULL on failure. */
 AT_API at_model *at_model_load(at_renderer *renderer, const char *path);
 
-/* Creates a model from data, loading its textures (sRGB, with mipmaps;   */
-/* each file once). A texture that fails to load is left out, with a      */
-/* warning. The data can be freed afterwards. Returns NULL on failure.    */
+/* Creates a model from data, loading its textures with mipmaps, each    */
+/* file once: base textures in sRGB, normal maps linear. A texture that   */
+/* fails to load is left out, with a warning. The data can be freed       */
+/* afterwards. Returns NULL on failure.                                   */
 AT_API at_model *at_model_create(at_renderer *renderer, const at_model_data *data);
 
 /* Destroys the model, its meshes and its textures. Passing NULL is   */

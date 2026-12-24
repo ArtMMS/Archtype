@@ -4,50 +4,58 @@
 #include "archtype/core/defines.h"
 #include "archtype/math/vec.h"
 #include "archtype/renderer/color.h"
-#include "archtype/renderer/texture.h"
+#include "archtype/renderer/renderer.h"
 
 AT_EXTERN_C_BEGIN
 
 /*
- * Material: how the surface of a mesh looks, for the 3D renderer.
+ * How a surface looks in the 3D renderer (at_renderer3d_draw_mesh_ex).
+ * Start from at_material_make() and change only what you need:
  *
- * A plain struct: start from at_material_make, change what you need and
- * pass it to at_renderer3d_draw_mesh_ex. It is copied when drawn, so the
- * same variable can be changed and drawn again for the next object.
+ *   at_material brick    = at_material_make();
+ *   brick.base_texture   = brick_color;   (sRGB, with mipmaps)
+ *   brick.normal_texture = brick_normal;  (linear, with mipmaps)
+ *   brick.uv_scale       = at_vec2_make(4.0f, 2.0f);
  *
- * The surface color is base_color times base_texture. Light makes it
- * brighter or darker and adds highlights (specular), unless the material
- * is unlit. emissive is added on top: light the surface gives off itself,
- * so it shows even in the dark (it doesn't light other objects).
+ * Colors are sRGB, like every color of the engine. Textures are only
+ * referenced: they must stay alive while the material is drawn.
+ *
+ * Normal maps: textures whose colors are directions, which tilt the
+ * surface pixel by pixel so flat faces catch the light like bumpy ones
+ * (bricks, scratches, tiles) without more triangles. They are the usual
+ * tangent-space normal maps, with green pointing up in the image (the
+ * "OpenGL" convention, used by Blender and glTF; maps made for DirectX
+ * have green pointing down and look lit from the wrong side). Create them
+ * with AT_TEXTURE_COLOR_SPACE_LINEAR: their colors are data, not colors.
  */
 typedef struct at_material {
-    at_color    base_color;        /* sRGB. Its alpha (times the texture's) is the */
-                                   /* opacity when transparent, and the value      */
-                                   /* tested by alpha_cutoff                       */
-    at_texture *base_texture;      /* Multiplied by base_color; NULL = none. Must  */
-                                   /* stay alive until at_renderer3d_end           */
-    at_vec2     uv_scale;          /* Texture coordinates become uv * scale +      */
-    at_vec2     uv_offset;         /* offset: scale (4, 4) repeats the texture 4   */
-                                   /* times on each side                           */
-    float       specular;          /* Strength of the highlights, 0 = matte        */
-    float       shininess;         /* Highlight size: 4 is wide and soft, 256 is   */
-                                   /* small and sharp (Blinn-Phong exponent, >= 1) */
-    at_color    emissive;          /* sRGB light given off; black = none           */
-                                   /* (alpha unused)                               */
-    float       emissive_strength; /* Multiplies emissive: above 1 for bright glows */
-    float       alpha_cutoff;      /* Pixels with less alpha are not drawn at all: */
-                                   /* holes in fences and leaves. 0 = off          */
-    bool        transparent;       /* Blend with what is behind, using the alpha   */
-    bool        double_sided;      /* Draw the back faces too (planes, leaves)     */
-    bool        unlit;             /* Ignore the lights: shown with its own colors */
+    at_color    base_color;        /* Multiplies the texture; alpha is opacity */
+    at_texture *base_texture;      /* NULL: just base_color                    */
+    at_texture *normal_texture;    /* NULL: no normal map                      */
+    float       normal_strength;   /* How much the normal map tilts the        */
+                                   /* surface: 0 = flat, 1 = as drawn, more    */
+                                   /* exaggerates it                           */
+    at_vec2     uv_scale;          /* Texture repeats (both textures)          */
+    at_vec2     uv_offset;         /* Texture shift, in texture sizes          */
+    float       specular;          /* Highlight strength, 0 = matte            */
+    float       shininess;         /* Highlight size: higher = smaller, sharper */
+    at_color    emissive;          /* Light the surface gives off by itself    */
+    float       emissive_strength; /* Multiplies emissive                      */
+    float       alpha_cutoff;      /* Pixels with less alpha are not drawn     */
+                                   /* (holes in fences, leaves); 0 = off       */
+    bool        transparent;       /* Blend by alpha, drawn after opaque ones  */
+    bool        double_sided;      /* Draw back faces too (thin surfaces)      */
+    bool        unlit;             /* Ignore lights: color + emissive as is    */
 } at_material;
 
-/* White, no texture, a soft highlight (specular 0.3, shininess 32), no */
-/* emission, opaque, one-sided and lit.                                 */
+/* White, no textures, normal strength 1, no texture scaling, a soft */
+/* highlight, no emission, opaque, one-sided and lit.                */
 static inline at_material at_material_make(void) {
     at_material material;
     material.base_color        = at_color_white();
     material.base_texture      = NULL;
+    material.normal_texture    = NULL;
+    material.normal_strength   = 1.0f;
     material.uv_scale          = at_vec2_make(1.0f, 1.0f);
     material.uv_offset         = at_vec2_zero();
     material.specular          = 0.3f;

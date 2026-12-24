@@ -124,6 +124,7 @@ Executables are placed in `build/bin/`, next to the compiled shaders (`shaders/`
 | `materials3d_c` | Materials: highlights, textures, emission, unlit, double-sided, alpha cutoff and transparency; M turns the floor's mipmaps on and off. |
 | `lights3d_c` | Directional, point and spot lights (Blinn-Phong) on a night scene; keys 1 to 4 switch each kind of light on and off. |
 | `models3d_c` | OBJ models with their MTL materials: shows `models/crate.obj`, or any OBJ file passed on the command line, with the camera fitted to it. |
+| `normalmaps3d_c` | Normal maps made by code (bricks, tiles, hammered metal) on flat faces, under a moving light; N turns them on and off, - and = change their strength. |
 
 
 ## Technologies

@@ -45,12 +45,19 @@ static bool has_extension(const char *path, const char *extension) {
     return true;
 }
 
-/* Loads a texture once: materials naming the same file share it.   */
-/* paths[i] is the file of textures[i]. NULL if it failed to load. */
-static at_texture *load_texture(at_renderer *renderer, at_model *model, const char **paths,
-                                const char *path) {
+/* What the model already loaded: textures[i] came from paths[i] in */
+/* spaces[i]                                                         */
+typedef struct texture_cache {
+    const char            **paths;
+    at_texture_color_space *spaces;
+} texture_cache;
+
+/* Loads a texture once: materials naming the same file (in the same    */
+/* color space) share it. NULL if it failed to load.                    */
+static at_texture *load_texture(at_renderer *renderer, at_model *model, texture_cache *cache,
+                                const char *path, at_texture_color_space space) {
     for (uint32_t i = 0; i < model->texture_count; ++i) {
-        if (strcmp(paths[i], path) == 0) {
+        if (cache->spaces[i] == space && strcmp(cache->paths[i], path) == 0) {
             return model->textures[i];
         }
     }
@@ -59,7 +66,7 @@ static at_texture *load_texture(at_renderer *renderer, at_model *model, const ch
     memset(&options, 0, sizeof(options));
     options.filter      = AT_TEXTURE_FILTER_LINEAR;
     options.wrap        = AT_TEXTURE_WRAP_REPEAT;
-    options.color_space = AT_TEXTURE_COLOR_SPACE_SRGB;
+    options.color_space = space;
     options.mipmaps     = true;
 
     at_texture *texture = at_texture_load(renderer, path, &options);
@@ -68,7 +75,8 @@ static at_texture *load_texture(at_renderer *renderer, at_model *model, const ch
     }
 
     /* Remembered even when it failed, so it is only tried once */
-    paths[model->texture_count]           = path;
+    cache->paths[model->texture_count]    = path;
+    cache->spaces[model->texture_count]   = space;
     model->textures[model->texture_count] = texture;
     model->texture_count++;
     return texture;
@@ -109,9 +117,11 @@ at_model *at_model_create(at_renderer *renderer, const at_model_data *data) {
         return NULL;
     }
 
-    /* At most one texture per material slot (base and normal) */
-    uint32_t     max_textures = data->material_count * 2;
-    const char **paths        = (const char **)calloc(max_textures, sizeof(*paths));
+    /* At most two textures per material (base and normal) */
+    uint32_t      max_textures = data->material_count * 2;
+    texture_cache cache;
+    cache.paths  = (const char **)calloc(max_textures, sizeof(*cache.paths));
+    cache.spaces = (at_texture_color_space *)calloc(max_textures, sizeof(*cache.spaces));
 
     model->meshes         = (at_mesh **)calloc(data->part_count, sizeof(*model->meshes));
     model->part_materials = (uint32_t *)calloc(data->part_count,
@@ -120,26 +130,34 @@ at_model *at_model_create(at_renderer *renderer, const at_model_data *data) {
                                                   sizeof(*model->materials));
     model->textures       = (at_texture **)calloc(max_textures, sizeof(*model->textures));
 
-    if (!paths || !model->meshes || !model->part_materials || !model->materials ||
-        !model->textures) {
+    if (!cache.paths || !cache.spaces || !model->meshes || !model->part_materials ||
+        !model->materials || !model->textures) {
         fprintf(stderr, "[archtype] Failed to allocate a model\n");
-        free((void *)paths);
+        free((void *)cache.paths);
+        free(cache.spaces);
         at_model_destroy(renderer, model);
         return NULL;
     }
 
-    /* Materials, with their textures. The normal texture is only read for */
-    /* now: the 3D renderer will use it with normal maps.                  */
+    /* Materials, with their textures: colors in sRGB, normal maps linear */
+    /* (their colors are directions)                                       */
     model->material_count = data->material_count;
     for (uint32_t i = 0; i < data->material_count; ++i) {
         const at_model_material_data *source = &data->materials[i];
         model->materials[i]                  = source->material;
         if (source->base_texture_path[0] != '\0') {
-            model->materials[i].base_texture = load_texture(renderer, model, paths,
-                                                            source->base_texture_path);
+            model->materials[i].base_texture =
+                load_texture(renderer, model, &cache, source->base_texture_path,
+                             AT_TEXTURE_COLOR_SPACE_SRGB);
+        }
+        if (source->normal_texture_path[0] != '\0') {
+            model->materials[i].normal_texture =
+                load_texture(renderer, model, &cache, source->normal_texture_path,
+                             AT_TEXTURE_COLOR_SPACE_LINEAR);
         }
     }
-    free((void *)paths); /* They pointed into data */
+    free((void *)cache.paths); /* They pointed into data */
+    free(cache.spaces);
 
     /* Meshes */
     bool first = true;

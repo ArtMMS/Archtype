@@ -57,13 +57,14 @@ typedef struct at_frame_uniforms3d {
 
 /* Per mesh, in push constants: 128 bytes, the most every GPU allows.   */
 /* Must match "push_constant Object" in the 3D shaders. The material's  */
-/* texture goes in set 1.                                               */
+/* textures go in set 1.                                                */
 typedef struct at_object_constants3d {
     at_mat4 model;
-    float   base_color[4];   /* sRGB rgb, alpha                              */
-    float   emissive[4];     /* sRGB rgb, w = strength                       */
-    float   params[4];       /* specular, shininess, alpha cutoff, unlit     */
-    float   uv_transform[4]; /* xy = scale, zw = offset                      */
+    float   base_color[4];   /* sRGB rgb, alpha                                */
+    float   emissive[4];     /* sRGB rgb, w = strength                         */
+    float   params[4];       /* specular, shininess, alpha cutoff, and w:      */
+                             /* normal map strength (0 = none), -1 = unlit     */
+    float   uv_transform[4]; /* xy = scale, zw = offset                        */
 } at_object_constants3d;
 
 /* One mesh waiting for end */
@@ -79,7 +80,8 @@ typedef struct at_draw_item3d {
 struct at_renderer3d {
     at_renderer         *renderer;
     at_pipeline         *pipelines[AT_PIPELINE3D_COUNT];
-    at_texture          *white_texture; /* For materials without a texture */
+    at_texture          *white_texture;  /* For materials without a texture    */
+    at_texture          *flat_texture;   /* For materials without a normal map */
 
     /* One uniform buffer per pass of a frame: each pass has its own camera */
     /* and lights                                                           */
@@ -169,6 +171,12 @@ static bool grow_items(at_renderer3d *renderer3d) {
     return true;
 }
 
+static int compare_pointers(const void *a, const void *b) {
+    uintptr_t x = (uintptr_t)a;
+    uintptr_t y = (uintptr_t)b;
+    return x < y ? -1 : (x > y ? 1 : 0);
+}
+
 /* Opaque first, sorted to change pipelines and textures as little as   */
 /* possible; then transparent, from the farthest to the nearest. Ties   */
 /* keep the order they were drawn in.                                   */
@@ -190,10 +198,12 @@ static int compare_items(const void *a, const void *b) {
         if (x->pipeline != y->pipeline) {
             return x->pipeline < y->pipeline ? -1 : 1;
         }
-        uintptr_t x_texture = (uintptr_t)x->material.base_texture;
-        uintptr_t y_texture = (uintptr_t)y->material.base_texture;
-        if (x_texture != y_texture) {
-            return x_texture < y_texture ? -1 : 1;
+        int order = compare_pointers(x->material.base_texture, y->material.base_texture);
+        if (order == 0) {
+            order = compare_pointers(x->material.normal_texture, y->material.normal_texture);
+        }
+        if (order != 0) {
+            return order;
         }
     }
 
@@ -203,13 +213,18 @@ static int compare_items(const void *a, const void *b) {
 static void fill_object(const at_draw_item3d *item, at_object_constants3d *object) {
     const at_material *material = &item->material;
 
+    /* Unlit surfaces use no normals, so the same value says both */
+    float normal_strength = material->normal_texture ? at_maxf(material->normal_strength, 0.0f)
+                                                     : 0.0f;
+    float w = material->unlit ? -1.0f : normal_strength;
+
     object->model = item->model;
     set4(object->base_color, material->base_color.r, material->base_color.g,
          material->base_color.b, material->base_color.a);
     set4(object->emissive, material->emissive.r, material->emissive.g, material->emissive.b,
          at_maxf(material->emissive_strength, 0.0f));
     set4(object->params, at_maxf(material->specular, 0.0f), at_maxf(material->shininess, 1.0f),
-         material->alpha_cutoff, material->unlit ? 1.0f : 0.0f);
+         material->alpha_cutoff, w);
     set4(object->uv_transform, material->uv_scale.x, material->uv_scale.y,
          material->uv_offset.x, material->uv_offset.y);
 }
@@ -221,7 +236,7 @@ static void fill_lights(const at_renderer3d *renderer3d, at_frame_uniforms3d *fr
     light_color(frame->ambient_ground, renderer3d->ambient_ground, intensity, 1.0f);
 
     /* Directional */
-    at_directional_light sun               = default_sun();
+    at_directional_light        sun         = default_sun();
     const at_directional_light *directional = renderer3d->directional_lights;
     uint32_t                    count       = renderer3d->directional_count;
     if (!renderer3d->uses_lights) {
@@ -311,12 +326,17 @@ static at_pipeline *create_pipeline(at_renderer *renderer, at_shader *vertex_sha
     desc.bindings[0].binding = 0;
     desc.bindings[0].type    = AT_BINDING_UNIFORM_BUFFER;
 
-    /* Set 1: the material's texture */
+    /* Set 1: the material's textures (color, normal map) */
     desc.bindings[1].set     = 1;
     desc.bindings[1].binding = 0;
     desc.bindings[1].type    = AT_BINDING_TEXTURE;
     desc.bindings[1].stages  = AT_SHADER_STAGE_FRAGMENT;
-    desc.binding_count       = 2;
+
+    desc.bindings[2].set     = 1;
+    desc.bindings[2].binding = 1;
+    desc.bindings[2].type    = AT_BINDING_TEXTURE;
+    desc.bindings[2].stages  = AT_SHADER_STAGE_FRAGMENT;
+    desc.binding_count       = 3;
 
     desc.push_constant_size = sizeof(at_object_constants3d);
     desc.cull_mode          = double_sided ? AT_CULL_NONE : AT_CULL_BACK;
@@ -348,15 +368,23 @@ static bool create_pipelines(at_renderer3d *renderer3d) {
     return ok;
 }
 
-static bool create_white_texture(at_renderer3d *renderer3d) {
+/* 1 x 1 textures bound when a material has none: white for the color, */
+/* and a flat normal map (pointing straight out, never read: strength  */
+/* is 0 then), since every binding of a set needs a texture            */
+static bool create_default_textures(at_renderer3d *renderer3d) {
     static const uint8_t white[4] = { 255, 255, 255, 255 };
+    static const uint8_t flat[4]  = { 128, 128, 255, 255 };
 
     at_texture_options options;
     memset(&options, 0, sizeof(options));
     options.filter = AT_TEXTURE_FILTER_NEAREST;
 
     renderer3d->white_texture = at_texture_create(renderer3d->renderer, 1, 1, white, &options);
-    return renderer3d->white_texture != NULL;
+
+    options.color_space      = AT_TEXTURE_COLOR_SPACE_LINEAR;
+    renderer3d->flat_texture = at_texture_create(renderer3d->renderer, 1, 1, flat, &options);
+
+    return renderer3d->white_texture && renderer3d->flat_texture;
 }
 
 static bool create_frame_buffers(at_renderer3d *renderer3d) {
@@ -394,7 +422,7 @@ at_renderer3d *at_renderer3d_create(at_renderer *renderer) {
     renderer3d->ambient_ground    = at_color_rgb(0.25f, 0.235f, 0.22f);
     renderer3d->ambient_intensity = 1.0f;
 
-    if (!create_pipelines(renderer3d) || !create_white_texture(renderer3d) ||
+    if (!create_pipelines(renderer3d) || !create_default_textures(renderer3d) ||
         !create_frame_buffers(renderer3d) || !grow_items(renderer3d)) {
         at_renderer3d_destroy(renderer3d);
         return NULL;
@@ -414,6 +442,7 @@ void at_renderer3d_destroy(at_renderer3d *renderer3d) {
     for (uint32_t i = 0; i < AT_RENDERER3D_MAX_PASSES; ++i) {
         at_buffer_destroy(renderer, renderer3d->frame_buffers[i]);
     }
+    at_texture_destroy(renderer, renderer3d->flat_texture);
     at_texture_destroy(renderer, renderer3d->white_texture);
     for (uint32_t variant = 0; variant < AT_PIPELINE3D_COUNT; ++variant) {
         at_pipeline_destroy(renderer, renderer3d->pipelines[variant]);
@@ -504,8 +533,8 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
     /* 2. Opaque first, transparent last and back to front */
     qsort(renderer3d->items, renderer3d->item_count, sizeof(at_draw_item3d), compare_items);
 
-    /* 3. Draw. Set 0 stays the same for the whole pass; set 1 is only */
-    /*    rebuilt when the texture changes from one mesh to the next.  */
+    /* 3. Draw. Set 0 stays the same for the whole pass; set 1 is only     */
+    /*    rebuilt when a texture changes from one mesh to the next.        */
     at_renderer_bind_uniform_buffer_in_set(renderer, 0, 0, frame_buffer);
 
     uint32_t bound_pipeline = AT_PIPELINE3D_COUNT; /* None yet */
@@ -517,9 +546,12 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
             bound_pipeline = item->pipeline;
         }
 
-        at_texture *texture = item->material.base_texture ? item->material.base_texture
-                                                          : renderer3d->white_texture;
-        at_renderer_bind_texture_in_set(renderer, 1, 0, texture);
+        at_texture *base   = item->material.base_texture ? item->material.base_texture
+                                                         : renderer3d->white_texture;
+        at_texture *normal = item->material.normal_texture ? item->material.normal_texture
+                                                           : renderer3d->flat_texture;
+        at_renderer_bind_texture_in_set(renderer, 1, 0, base);
+        at_renderer_bind_texture_in_set(renderer, 1, 1, normal);
 
         at_object_constants3d object;
         fill_object(item, &object);

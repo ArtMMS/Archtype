@@ -53,6 +53,9 @@ AT_EXTERN_C_BEGIN
  * passes gets a default sun, so meshes are never left in the dark; after
  * that, a pass without lights only has the ambient light.
  *
+ * Normal maps (at_material.normal_texture) need the mesh's tangents: the
+ * engine's meshes and loaded models have them. See material.h.
+ *
  * Draw order: opaque meshes first, sorted to change pipelines and
  * textures as little as possible; they test and write the depth buffer,
  * so they hide each other correctly in any order. Then transparent
