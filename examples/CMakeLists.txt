@@ -195,3 +195,8 @@ target_link_libraries(rendertarget3d_c PRIVATE Archtype::archtype)
 # onto the screen through color effects, with the HUD in a pass on top
 add_executable(postfx3d_c c/postfx3d/main.c)
 target_link_libraries(postfx3d_c PRIVATE Archtype::archtype)
+
+# Debug drawing: grid, axes, bounds, velocity arrows, a camera's frustum and
+# a ray from the crosshair, as lines over a 3D scene
+add_executable(debug3d_c c/debug3d/main.c)
+target_link_libraries(debug3d_c PRIVATE Archtype::archtype)

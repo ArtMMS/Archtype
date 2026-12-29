@@ -147,6 +147,8 @@ add_library(archtype
     src/renderer/camera2d.c
     src/renderer/camera3d.c
     src/renderer/cgltf_impl.c
+    src/renderer/debug_draw.c
+    src/renderer/debug_shapes.c
     src/renderer/fly_camera.c
     src/renderer/font.c
     src/renderer/gltf_loader.c
@@ -184,8 +186,8 @@ add_library(archtype
 )
 add_library(Archtype::archtype ALIAS archtype)
 
-# Engine shaders (2D and 3D renderers, the sky, shadows and post-processing),
-# compiled into the library as C arrays
+# Engine shaders (2D and 3D renderers, the sky, shadows, post-processing and
+# debug drawing), compiled into the library as C arrays
 archtype_embed_shaders(archtype
     src/renderer/shaders/renderer2d.vert
     src/renderer/shaders/renderer2d.frag
@@ -196,6 +198,8 @@ archtype_embed_shaders(archtype
     src/renderer/shaders/shadow.vert
     src/renderer/shaders/fullscreen.vert
     src/renderer/shaders/postprocess.frag
+    src/renderer/shaders/debug.vert
+    src/renderer/shaders/debug.frag
 )
 
 target_include_directories(archtype
