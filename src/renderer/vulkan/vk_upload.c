@@ -59,7 +59,9 @@ void at_vk_upload_destroy(at_vk_upload *upload, const at_vk_context *context) {
 VkCommandBuffer at_vk_upload_begin(at_vk_upload *upload, const at_vk_context *context) {
     (void)context;
 
-    vkResetCommandBuffer(upload->command_buffer, 0);
+    if (!AT_VK_CHECK("vkResetCommandBuffer", vkResetCommandBuffer(upload->command_buffer, 0))) {
+        return VK_NULL_HANDLE;
+    }
 
     VkCommandBufferBeginInfo begin_info;
     memset(&begin_info, 0, sizeof(begin_info));
@@ -99,7 +101,11 @@ bool at_vk_upload_submit(at_vk_upload *upload, const at_vk_context *context) {
         return false;
     }
 
-    vkWaitForFences(context->device, 1, &upload->fence, VK_TRUE, UINT64_MAX);
-    vkResetFences(context->device, 1, &upload->fence);
+    /* Wait until the copy is done, then make the fence ready for the next one */
+    if (!AT_VK_CHECK("vkWaitForFences",
+                     vkWaitForFences(context->device, 1, &upload->fence, VK_TRUE, UINT64_MAX)) ||
+        !AT_VK_CHECK("vkResetFences", vkResetFences(context->device, 1, &upload->fence))) {
+        return false;
+    }
     return true;
 }

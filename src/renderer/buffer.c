@@ -107,7 +107,7 @@ bool at_buffer_update(at_renderer *renderer, at_buffer *buffer,
     }
 
     /* The GPU may be reading the buffer in a frame still in flight */
-    vkDeviceWaitIdle(renderer->context.device);
+    at_vk_wait_idle(renderer->context.device);
 
     return at_vk_buffer_upload(&buffer->buffer, &renderer->allocator, &renderer->upload,
                                &renderer->context, data, size, offset);
@@ -119,7 +119,7 @@ void at_buffer_destroy(at_renderer *renderer, at_buffer *buffer) {
     }
 
     /* The GPU may still be reading this buffer */
-    vkDeviceWaitIdle(renderer->context.device);
+    at_vk_wait_idle(renderer->context.device);
 
     at_vk_buffer_destroy(&buffer->buffer, &renderer->allocator);
     free(buffer);

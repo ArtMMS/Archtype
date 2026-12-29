@@ -94,7 +94,7 @@ static bool clear_color_image(at_renderer *renderer, at_render_target *target) {
 
 /* Destroys the images and the sampler; the at_texture handle stays */
 static void destroy_images(at_renderer *renderer, at_render_target *target) {
-    vkDeviceWaitIdle(renderer->context.device); /* The GPU may still use them */
+    at_vk_wait_idle(renderer->context.device); /* The GPU may still use them */
 
     if (target->color->sampler != VK_NULL_HANDLE) {
         vkDestroySampler(renderer->context.device, target->color->sampler, NULL);

@@ -37,7 +37,7 @@ static bool create_depth_image(at_renderer *renderer) {
 
 static bool recreate_swapchain(at_renderer *renderer, uint32_t width, uint32_t height) {
     /* The GPU may still be using the old images: wait until it is done */
-    vkDeviceWaitIdle(renderer->context.device);
+    at_vk_wait_idle(renderer->context.device);
 
     renderer->frames.out_of_date = false;
     renderer->swapchain_width    = width;
@@ -379,6 +379,9 @@ at_renderer *at_renderer_create(const at_renderer_desc *desc) {
         return NULL;
     }
 
+    /* A new device: a GPU lost by an earlier renderer is forgotten */
+    at_vk_clear_device_lost();
+
     int32_t width  = 0;
     int32_t height = 0;
     at_window_get_size(desc->window, &width, &height);
@@ -414,7 +417,7 @@ void at_renderer_destroy(at_renderer *renderer) {
     /* Wait for the GPU before destroying anything it may still be using. */
     /* Destroy in reverse order of creation.                              */
     if (renderer->context.device != VK_NULL_HANDLE) {
-        vkDeviceWaitIdle(renderer->context.device);
+        at_vk_wait_idle(renderer->context.device);
         at_vk_descriptors_destroy(&renderer->descriptors, &renderer->context);
         at_vk_frames_destroy(&renderer->frames, &renderer->context);
         at_vk_image_destroy(&renderer->depth_image, &renderer->allocator, &renderer->context);
@@ -425,6 +428,19 @@ void at_renderer_destroy(at_renderer *renderer) {
 
     at_vk_context_shutdown(&renderer->context);
     free(renderer);
+}
+
+bool at_renderer_is_device_lost(const at_renderer *renderer) {
+    (void)renderer; /* One Vulkan device for the whole program */
+    return at_vk_device_lost();
+}
+
+void at_renderer_debug_simulate_device_lost(at_renderer *renderer) {
+    if (!renderer) {
+        return;
+    }
+    fprintf(stderr, "[archtype] Simulating a lost GPU (at_renderer_debug_simulate_device_lost)\n");
+    at_vk_mark_device_lost();
 }
 
 bool at_renderer_supports_wireframe(const at_renderer *renderer) {
@@ -455,6 +471,16 @@ void at_renderer_set_clear_color(at_renderer *renderer, float r, float g, float 
 bool at_renderer_begin_frame(at_renderer *renderer) {
     if (renderer->frame_started) {
         fprintf(stderr, "[archtype] at_renderer_begin_frame called twice without end_frame\n");
+        return false;
+    }
+
+    /* The GPU is gone: nothing can be drawn anymore. The first time, ask */
+    /* the window to close, so game loops end instead of spinning.       */
+    if (at_vk_device_lost()) {
+        if (!renderer->device_lost_handled) {
+            renderer->device_lost_handled = true;
+            at_window_request_close(renderer->window);
+        }
         return false;
     }
 

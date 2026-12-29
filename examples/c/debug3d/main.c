@@ -9,6 +9,8 @@
  *   T:                         all lines on top of everything / depth tested
  *   M:                         wireframe: off, over the meshes, edges only
  *   H:                         stats panel: full, compact, off
+ *   F9:                        simulate a lost GPU (the example closes,
+ *                              as a game would; see the terminal)
  *   Right mouse button (hold): look around
  *   W A S D:                   move
  *   E / Q:                     up / down
@@ -274,6 +276,11 @@ int main(void) {
             if (at_window_was_key_pressed(window, AT_KEY_T)) {
                 show.on_top = !show.on_top;
             }
+            if (at_window_was_key_pressed(window, AT_KEY_F9)) {
+                /* What happens when the graphics driver crashes: the next */
+                /* begin_frame returns false and the window closes         */
+                at_renderer_debug_simulate_device_lost(renderer);
+            }
             if (at_window_was_key_pressed(window, AT_KEY_H)) {
                 show.stats = (show.stats + 1) % 3;
             }
@@ -393,6 +400,11 @@ int main(void) {
 
             at_renderer_end_frame(renderer);
         }
+    }
+
+    /* A game would save here, or tell the player why it closed */
+    if (at_renderer_is_device_lost(renderer)) {
+        printf("The GPU was lost: the example closed\n");
     }
 
     /* Destroy in reverse order of creation */

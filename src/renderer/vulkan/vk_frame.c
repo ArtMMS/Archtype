@@ -145,7 +145,11 @@ bool at_vk_frame_begin(at_vk_frames          *frames,
     at_vk_frame *frame = &frames->frames[frames->current];
 
     /* 1. Wait until the GPU is done with the last use of this frame slot */
-    vkWaitForFences(context->device, 1, &frame->in_flight, VK_TRUE, UINT64_MAX);
+    if (!AT_VK_CHECK("vkWaitForFences",
+                     vkWaitForFences(context->device, 1, &frame->in_flight, VK_TRUE,
+                                     UINT64_MAX))) {
+        return false; /* E.g. the GPU was lost */
+    }
 
     /* 2. Get the next swapchain image to draw into */
     VkResult result = vkAcquireNextImageKHR(context->device, swapchain->handle, UINT64_MAX,
@@ -159,16 +163,23 @@ bool at_vk_frame_begin(at_vk_frames          *frames,
         frames->out_of_date = true; /* Still usable: draw now, recreate later */
     } else if (result != VK_SUCCESS) {
         AT_VK_LOG_ERROR("vkAcquireNextImageKHR", result);
+        if (result == VK_ERROR_SURFACE_LOST_KHR) {
+            frames->out_of_date = true; /* Try a new swapchain next frame */
+        }
         return false;
     }
 
     /* Only reset the fence once we know we will submit work this frame, */
     /* otherwise the next wait on it would block forever.                */
-    vkResetFences(context->device, 1, &frame->in_flight);
+    if (!AT_VK_CHECK("vkResetFences", vkResetFences(context->device, 1, &frame->in_flight))) {
+        return false;
+    }
 
     /* 3. Start recording commands */
     VkCommandBuffer command_buffer = frame->command_buffer;
-    vkResetCommandBuffer(command_buffer, 0);
+    if (!AT_VK_CHECK("vkResetCommandBuffer", vkResetCommandBuffer(command_buffer, 0))) {
+        return false;
+    }
 
     VkCommandBufferBeginInfo begin_info;
     memset(&begin_info, 0, sizeof(begin_info));

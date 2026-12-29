@@ -446,7 +446,7 @@ void at_renderer2d_destroy(at_renderer2d *renderer2d) {
     at_renderer *renderer = renderer2d->renderer;
 
     /* The GPU may still be reading the buffers */
-    vkDeviceWaitIdle(renderer->context.device);
+    at_vk_wait_idle(renderer->context.device);
 
     for (uint32_t i = 0; i < AT_VK_FRAMES_IN_FLIGHT; ++i) {
         at_vk_buffer_destroy(&renderer2d->vertex_buffers[i], &renderer->allocator);

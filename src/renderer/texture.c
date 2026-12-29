@@ -181,7 +181,7 @@ void at_texture_destroy(at_renderer *renderer, at_texture *texture) {
     }
 
     /* The GPU may still be sampling this texture */
-    vkDeviceWaitIdle(renderer->context.device);
+    at_vk_wait_idle(renderer->context.device);
 
     if (texture->sampler != VK_NULL_HANDLE) {
         vkDestroySampler(renderer->context.device, texture->sampler, NULL);

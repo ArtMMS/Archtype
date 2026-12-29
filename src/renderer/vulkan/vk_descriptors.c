@@ -94,7 +94,7 @@ void at_vk_descriptors_reset(at_vk_descriptors   *descriptors,
     at_vk_descriptor_frame *f = &descriptors->frames[frame];
 
     for (uint32_t p = 0; p < f->pool_count; ++p) {
-        vkResetDescriptorPool(context->device, f->pools[p], 0);
+        AT_VK_CHECK("vkResetDescriptorPool", vkResetDescriptorPool(context->device, f->pools[p], 0));
     }
     f->current = 0;
 }

@@ -150,7 +150,7 @@ void at_debug_draw_destroy(at_debug_draw *debug) {
     at_renderer *renderer = debug->renderer;
 
     /* The GPU may still be reading this frame's vertices */
-    vkDeviceWaitIdle(renderer->context.device);
+    at_vk_wait_idle(renderer->context.device);
 
     for (uint32_t i = 0; i < AT_DEBUG_LISTS; ++i) {
         at_pipeline_destroy(renderer, debug->pipelines[i]);

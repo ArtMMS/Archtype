@@ -43,10 +43,24 @@ AT_API bool at_renderer_supports_wireframe(const at_renderer *renderer);
 AT_API void at_renderer_set_clear_color(at_renderer *renderer,
                                         float r, float g, float b, float a);
 
+/* True once the GPU was lost: the graphics driver stopped responding or   */
+/* was reset, or the GPU was removed (Vulkan's VK_ERROR_DEVICE_LOST). It    */
+/* is logged, at_renderer_begin_frame returns false from then on, and the   */
+/* window is asked to close (at_window_should_close becomes true), so the   */
+/* game loop ends. Check it after the loop to save the game or tell the     */
+/* player why it closed. Resources can still be destroyed as usual; a new   */
+/* renderer (with new resources) can be created afterwards to go on.        */
+AT_API bool at_renderer_is_device_lost(const at_renderer *renderer);
+
+/* For testing: acts as if the GPU had just been lost, to see what the game */
+/* does then (the GPU itself keeps working).                                */
+AT_API void at_renderer_debug_simulate_device_lost(at_renderer *renderer);
+
 /* Starts a frame. The screen is cleared to the clear color before the   */
 /* first draw (or at end_frame, if nothing was drawn).                    */
-/* Returns false when the frame must be skipped: in that case, do not     */
-/* draw and do not call at_renderer_end_frame.                            */
+/* Returns false when the frame must be skipped (a minimized window, the  */
+/* window being resized, a lost GPU): in that case, do not draw and do    */
+/* not call at_renderer_end_frame.                                        */
 AT_API bool at_renderer_begin_frame(at_renderer *renderer);
 
 /* Finishes the frame and shows it on the window. */

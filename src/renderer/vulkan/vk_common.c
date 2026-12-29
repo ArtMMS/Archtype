@@ -1,5 +1,8 @@
 #include "renderer/vulkan/vk_common.h"
 
+/* See at_vk_device_lost */
+static bool s_device_lost = false;
+
 const char *at_vk_result_string(VkResult result) {
     switch (result) {
         /* Success codes */
@@ -39,5 +42,70 @@ const char *at_vk_result_string(VkResult result) {
         case VK_ERROR_INCOMPATIBLE_DISPLAY_KHR:      return "VK_ERROR_INCOMPATIBLE_DISPLAY_KHR";
 
         default:                                     return "UNKNOWN_VK_RESULT";
+    }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Errors                                                                    */
+/* ------------------------------------------------------------------------ */
+
+static void report_device_lost(void) {
+    if (s_device_lost) {
+        return; /* Every later call fails the same way: said once is enough */
+    }
+    s_device_lost = true;
+    fprintf(stderr,
+            "[archtype] ==============================================================\n"
+            "[archtype] The GPU was lost (VK_ERROR_DEVICE_LOST): the graphics driver\n"
+            "[archtype] stopped responding or was reset, or the GPU was removed.\n"
+            "[archtype] Nothing more can be drawn; the window is asked to close.\n"
+            "[archtype] If it happens again, update the graphics driver; with\n"
+            "[archtype] validation on, look for errors logged before this.\n"
+            "[archtype] ==============================================================\n");
+}
+
+void at_vk_report_error(const char *call, VkResult result, const char *file, int line) {
+    if (result == VK_ERROR_DEVICE_LOST) {
+        if (!s_device_lost) {
+            fprintf(stderr, "[archtype] Vulkan: %s failed with %s (%s:%d)\n", call,
+                    at_vk_result_string(result), file, line);
+        }
+        report_device_lost();
+        return;
+    }
+    fprintf(stderr, "[archtype] Vulkan: %s failed with %s (%s:%d)\n", call,
+            at_vk_result_string(result), file, line);
+}
+
+bool at_vk_check_result(const char *call, VkResult result, const char *file, int line) {
+    if (result == VK_SUCCESS) {
+        return true;
+    }
+    at_vk_report_error(call, result, file, line);
+    return false;
+}
+
+bool at_vk_device_lost(void) {
+    return s_device_lost;
+}
+
+void at_vk_mark_device_lost(void) {
+    report_device_lost();
+}
+
+void at_vk_clear_device_lost(void) {
+    s_device_lost = false;
+}
+
+void at_vk_wait_idle(VkDevice device) {
+    /* Waits even when the GPU is marked as lost: a lost GPU answers at once */
+    /* (with VK_ERROR_DEVICE_LOST, reported only once), and when the loss is */
+    /* only simulated, the GPU is still working on what was sent            */
+    if (device == VK_NULL_HANDLE) {
+        return;
+    }
+    VkResult result = vkDeviceWaitIdle(device);
+    if (result != VK_SUCCESS) {
+        AT_VK_LOG_ERROR("vkDeviceWaitIdle", result);
     }
 }

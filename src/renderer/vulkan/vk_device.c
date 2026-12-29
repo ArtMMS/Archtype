@@ -313,7 +313,7 @@ void at_vk_device_destroy(at_vk_context *context) {
         return;
     }
 
-    vkDeviceWaitIdle(context->device);
+    at_vk_wait_idle(context->device);
     vkDestroyDevice(context->device, NULL);
 
     context->device         = VK_NULL_HANDLE;

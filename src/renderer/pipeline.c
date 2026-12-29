@@ -468,7 +468,7 @@ void at_pipeline_destroy(at_renderer *renderer, at_pipeline *pipeline) {
     VkDevice device = renderer->context.device;
 
     /* The GPU may still be drawing with this pipeline */
-    vkDeviceWaitIdle(device);
+    at_vk_wait_idle(device);
 
     vkDestroyPipeline(device, pipeline->handle, NULL);
     destroy_layouts(device, pipeline);
