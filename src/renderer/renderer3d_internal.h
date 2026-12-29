@@ -7,6 +7,7 @@
 /*   renderer3d_lights.c   lights and the ambient light                       */
 /*   renderer3d_sky.c      the sky                                            */
 /*   renderer3d_shadows.c  shadows of the directional light                   */
+/*   renderer3d_sprites.c  billboards and sprites in the world                */
 
 #include "archtype/renderer/renderer3d.h"
 #include "renderer/renderer_internal.h"
@@ -15,10 +16,12 @@
 
 #define AT_RENDERER3D_INITIAL_ITEMS 256
 
-/* One pipeline per combination of these bits */
+/* One pipeline per combination of these bits (ADDITIVE only with */
+/* TRANSPARENT: the other combinations have no pipeline)           */
 #define AT_PIPELINE3D_DOUBLE_SIDED 1u
 #define AT_PIPELINE3D_TRANSPARENT  2u
-#define AT_PIPELINE3D_COUNT        4u
+#define AT_PIPELINE3D_ADDITIVE     4u
+#define AT_PIPELINE3D_COUNT        8u
 
 /* Lights as the shaders read them: colors already linear and multiplied */
 /* by the intensity, directions normalized.                              */
@@ -68,7 +71,7 @@ typedef struct at_draw_item3d {
     at_material    material;
     uint32_t       pipeline; /* AT_PIPELINE3D_* bits                     */
     uint32_t       sequence; /* Order it was drawn in: keeps ties in order */
-    float          distance; /* From the camera, squared                  */
+    float          distance; /* From the camera to its sort point, squared */
 } at_draw_item3d;
 
 struct at_renderer3d {
@@ -106,6 +109,9 @@ struct at_renderer3d {
     /* Sky (renderer3d_sky.c) */
     at_sky               sky;
     at_pipeline         *sky_pipeline;
+
+    /* Billboards and sprites (renderer3d_sprites.c): a 1 x 1 quad */
+    at_mesh             *quad;
 
     /* Shadows (renderer3d_shadows.c) */
     at_shadow_settings   shadows;
@@ -154,6 +160,19 @@ static inline at_vec3 at_r3d_unit_direction(at_vec3 direction) {
 
 /* Warns once that something was added outside begin/end; false if so */
 bool at_r3d_check_active(at_renderer3d *renderer3d);
+
+/* Collects a mesh to draw at end, like at_renderer3d_draw_mesh_ex, sorted  */
+/* among transparent meshes by sort_point (a world position) instead of the */
+/* model's origin                                                           */
+void at_r3d_add_mesh(at_renderer3d *renderer3d, const at_mesh *mesh, at_mat4 model,
+                     const at_material *material, at_vec3 sort_point);
+
+/* ------------------------------------------------------------------------ */
+/* Billboards and sprites (renderer3d_sprites.c)                             */
+/* ------------------------------------------------------------------------ */
+
+bool at_r3d_create_sprites(at_renderer3d *renderer3d);
+void at_r3d_destroy_sprites(at_renderer3d *renderer3d);
 
 /* ------------------------------------------------------------------------ */
 /* Lights (renderer3d_lights.c)                                              */

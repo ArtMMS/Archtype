@@ -180,3 +180,8 @@ target_link_libraries(shadows3d_c PRIVATE Archtype::archtype)
 # arrows and aim brackets attached to 3D objects
 add_executable(hud3d_c c/hud3d/main.c)
 target_link_libraries(hud3d_c PRIVATE Archtype::archtype)
+
+# Sprites and billboards in 3D: pixel-art trees facing the camera, fire and
+# smoke particles, sprite sheet coins and flat sprites placed in the world
+add_executable(sprites3d_c c/sprites3d/main.c)
+target_link_libraries(sprites3d_c PRIVATE Archtype::archtype)

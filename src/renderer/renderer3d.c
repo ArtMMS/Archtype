@@ -1,5 +1,6 @@
 /* 3D renderer: creation, begin/end, sorting and drawing meshes. Lights, the */
-/* sky and shadows are in renderer3d_lights.c, _sky.c and _shadows.c.        */
+/* sky, shadows and sprites are in renderer3d_lights.c, _sky.c, _shadows.c   */
+/* and _sprites.c.                                                           */
 
 #include "renderer/renderer3d_internal.h"
 
@@ -130,6 +131,7 @@ static at_pipeline *create_pipeline(at_renderer *renderer, at_shader *vertex_sha
                                     at_shader *fragment_shader, uint32_t variant) {
     bool double_sided = (variant & AT_PIPELINE3D_DOUBLE_SIDED) != 0;
     bool transparent  = (variant & AT_PIPELINE3D_TRANSPARENT) != 0;
+    bool additive     = (variant & AT_PIPELINE3D_ADDITIVE) != 0;
 
     at_pipeline_desc desc;
     memset(&desc, 0, sizeof(desc));
@@ -162,7 +164,8 @@ static at_pipeline *create_pipeline(at_renderer *renderer, at_shader *vertex_sha
 
     desc.push_constant_size = sizeof(at_object_constants3d);
     desc.cull_mode          = double_sided ? AT_CULL_NONE : AT_CULL_BACK;
-    desc.blend_mode         = transparent ? AT_BLEND_ALPHA : AT_BLEND_NONE;
+    desc.blend_mode         = additive ? AT_BLEND_ADDITIVE
+                            : (transparent ? AT_BLEND_ALPHA : AT_BLEND_NONE);
     desc.depth_test         = true;
     desc.depth_write        = !transparent; /* Transparent: don't hide what comes later */
 
@@ -179,6 +182,9 @@ static bool create_pipelines(at_renderer3d *renderer3d) {
 
     bool ok = vertex_shader && fragment_shader;
     for (uint32_t variant = 0; ok && variant < AT_PIPELINE3D_COUNT; ++variant) {
+        if ((variant & AT_PIPELINE3D_ADDITIVE) && !(variant & AT_PIPELINE3D_TRANSPARENT)) {
+            continue; /* Never used: additive is always transparent too */
+        }
         renderer3d->pipelines[variant] = create_pipeline(renderer, vertex_shader,
                                                          fragment_shader, variant);
         ok = renderer3d->pipelines[variant] != NULL;
@@ -246,7 +252,8 @@ at_renderer3d *at_renderer3d_create(at_renderer *renderer) {
 
     if (!create_pipelines(renderer3d) || !create_default_textures(renderer3d) ||
         !create_frame_buffers(renderer3d) || !grow_items(renderer3d) ||
-        !at_r3d_create_sky(renderer3d) || !at_r3d_create_shadows(renderer3d)) {
+        !at_r3d_create_sky(renderer3d) || !at_r3d_create_shadows(renderer3d) ||
+        !at_r3d_create_sprites(renderer3d)) {
         at_renderer3d_destroy(renderer3d);
         return NULL;
     }
@@ -262,6 +269,7 @@ void at_renderer3d_destroy(at_renderer3d *renderer3d) {
 
     at_renderer *renderer = renderer3d->renderer;
 
+    at_r3d_destroy_sprites(renderer3d);
     at_r3d_destroy_shadows(renderer3d);
     at_r3d_destroy_sky(renderer3d);
     for (uint32_t i = 0; i < AT_RENDERER3D_MAX_PASSES; ++i) {
@@ -432,8 +440,8 @@ at_renderer3d_stats at_renderer3d_get_stats(const at_renderer3d *renderer3d) {
 /* Meshes                                                                    */
 /* ------------------------------------------------------------------------ */
 
-void at_renderer3d_draw_mesh_ex(at_renderer3d *renderer3d, const at_mesh *mesh, at_mat4 model,
-                                const at_material *material) {
+void at_r3d_add_mesh(at_renderer3d *renderer3d, const at_mesh *mesh, at_mat4 model,
+                     const at_material *material, at_vec3 sort_point) {
     if (!renderer3d || !mesh || !at_r3d_check_active(renderer3d) || !grow_items(renderer3d)) {
         return;
     }
@@ -450,15 +458,22 @@ void at_renderer3d_draw_mesh_ex(at_renderer3d *renderer3d, const at_mesh *mesh, 
     }
     if (item->material.transparent) {
         item->pipeline |= AT_PIPELINE3D_TRANSPARENT;
+        if (item->material.additive) {
+            item->pipeline |= AT_PIPELINE3D_ADDITIVE;
+        }
     }
 
-    /* The object's origin (the translation of its model matrix) */
-    float dx = model.m[3][0] - renderer3d->camera.position.x;
-    float dy = model.m[3][1] - renderer3d->camera.position.y;
-    float dz = model.m[3][2] - renderer3d->camera.position.z;
-    item->distance = dx * dx + dy * dy + dz * dz;
+    at_vec3 offset = at_vec3_sub(sort_point, renderer3d->camera.position);
+    item->distance = at_vec3_length_sq(offset);
 
     renderer3d->item_count++;
+}
+
+void at_renderer3d_draw_mesh_ex(at_renderer3d *renderer3d, const at_mesh *mesh, at_mat4 model,
+                                const at_material *material) {
+    /* Sorted by the object's origin (the translation of its model matrix) */
+    at_r3d_add_mesh(renderer3d, mesh, model, material,
+                    at_vec3_make(model.m[3][0], model.m[3][1], model.m[3][2]));
 }
 
 void at_renderer3d_draw_mesh(at_renderer3d *renderer3d, const at_mesh *mesh, at_mat4 model,

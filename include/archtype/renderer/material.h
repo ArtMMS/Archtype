@@ -44,6 +44,9 @@ typedef struct at_material {
     float       alpha_cutoff;      /* Pixels with less alpha are not drawn     */
                                    /* (holes in fences, leaves); 0 = off       */
     bool        transparent;       /* Blend by alpha, drawn after opaque ones  */
+    bool        additive;          /* With transparent: add the color (times   */
+                                   /* alpha) to what is behind instead: fire,  */
+                                   /* glows, sparks                            */
     bool        double_sided;      /* Draw back faces too (thin surfaces)      */
     bool        unlit;             /* Ignore lights: color + emissive as is    */
     bool        cast_shadows;      /* Cast shadows, when they are on (opaque   */
@@ -51,7 +54,8 @@ typedef struct at_material {
 } at_material;
 
 /* White, no textures, normal strength 1, no texture scaling, a soft */
-/* highlight, no emission, opaque, one-sided, lit, casting shadows.  */
+/* highlight, no emission, opaque (not additive), one-sided, lit,    */
+/* casting shadows.                                                  */
 static inline at_material at_material_make(void) {
     at_material material;
     material.base_color        = at_color_white();
@@ -66,6 +70,7 @@ static inline at_material at_material_make(void) {
     material.emissive_strength = 1.0f;
     material.alpha_cutoff      = 0.0f;
     material.transparent       = false;
+    material.additive          = false;
     material.double_sided      = false;
     material.unlit             = false;
     material.cast_shadows      = true;

@@ -11,6 +11,7 @@
 #include "archtype/renderer/renderer.h"
 #include "archtype/renderer/shadows.h"
 #include "archtype/renderer/sky.h"
+#include "archtype/renderer/sprite3d.h"
 
 AT_EXTERN_C_BEGIN
 
@@ -64,6 +65,10 @@ AT_EXTERN_C_BEGIN
  * anything by itself: add the lights and the ambient light that match it.
  * Only the first pass of a frame draws it.
  *
+ * Billboards and sprites (at_renderer3d_draw_billboard and
+ * at_renderer3d_draw_sprite, see sprite3d.h): flat images in the world,
+ * collected and sorted like meshes (each one is a mesh draw call).
+ *
  * Normal maps (at_material.normal_texture) need the mesh's tangents: the
  * engine's meshes and loaded models have them. See material.h.
  *
@@ -75,7 +80,8 @@ AT_EXTERN_C_BEGIN
  * farthest to the nearest (by the position of each object's origin), so
  * each one blends over what is behind it. They test the depth buffer but
  * don't write it. Transparent objects that cross each other can still
- * look wrong: sorting is per object, not per pixel.
+ * look wrong: sorting is per object, not per pixel. Additive materials
+ * (transparent + additive) add their light in any order.
  *
  * The 2D renderer doesn't test depth, so 2D drawn after at_renderer3d_end
  * goes on top, like a HUD.
@@ -148,6 +154,13 @@ AT_API void at_renderer3d_draw_mesh_ex(at_renderer3d *renderer3d, const at_mesh 
 /* Shortcut: the default material (at_material_make) in a solid color. */
 AT_API void at_renderer3d_draw_mesh(at_renderer3d *renderer3d, const at_mesh *mesh,
                                     at_mat4 model, at_color color);
+
+/* A billboard: an image turned toward the camera (copied; see sprite3d.h). */
+AT_API void at_renderer3d_draw_billboard(at_renderer3d *renderer3d,
+                                         const at_billboard *billboard);
+
+/* A sprite: a flat image placed in the world (copied; see sprite3d.h). */
+AT_API void at_renderer3d_draw_sprite(at_renderer3d *renderer3d, const at_sprite3d *sprite);
 
 /* ------------------------------------------------------------------------ */
 /* Lights: only valid between at_renderer3d_begin and at_renderer3d_end.    */

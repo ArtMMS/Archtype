@@ -164,6 +164,7 @@ add_library(archtype
     src/renderer/renderer3d_lights.c
     src/renderer/renderer3d_shadows.c
     src/renderer/renderer3d_sky.c
+    src/renderer/renderer3d_sprites.c
     src/renderer/shader.c
     src/renderer/texture.c
     src/renderer/texture_atlas.c
