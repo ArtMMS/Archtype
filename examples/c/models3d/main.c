@@ -1,9 +1,11 @@
 /*
- * 3D models example: loads an OBJ model (with its MTL materials) and shows
- * it on a floor, with the camera placed to fit it.
+ * 3D models example: loads a model (OBJ with its MTL materials, or glTF:
+ * .gltf or .glb) and shows it on a floor, with the camera placed to fit it.
  *
- *   models3d_c                  shows models/crate.obj (next to the program)
- *   models3d_c path/to/file.obj shows any OBJ file
+ *   models3d_c                   shows the models next to the program:
+ *                                models/crate.obj and models/totem.gltf
+ *                                (M switches between them)
+ *   models3d_c path/to/file.glb  shows any OBJ, glTF or GLB file
  *
  * Relative paths are resolved from the executable's folder, like every
  * asset; for a file somewhere else, pass its full path.
@@ -13,6 +15,7 @@
  *   E or Space / Q or Ctrl:    up / down
  *   Shift (hold):              faster
  *   Mouse wheel:               change the speed
+ *   M:                         next model (without a file on the command line)
  *   T:                         turntable (spin the model) on / off
  *   R:                         reset the camera
  *   Esc:                       quit
@@ -23,8 +26,11 @@
 
 #include <archtype/archtype.h>
 
-#define WINDOW_TITLE  "Archtype - Models 3D"
-#define DEFAULT_MODEL "models/crate.obj"
+#define WINDOW_TITLE "Archtype - Models 3D"
+
+/* Shown when no file is given on the command line */
+static const char *k_default_models[] = { "models/crate.obj", "models/totem.gltf" };
+#define DEFAULT_MODEL_COUNT ((uint32_t)(sizeof(k_default_models) / sizeof(k_default_models[0])))
 
 /* Where the model is and how big, to place it and the camera */
 typedef struct model_frame {
@@ -89,7 +95,7 @@ static void add_lights(at_renderer3d *r3d) {
 static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float height,
                      const char *path, const at_model *model,
                      const at_renderer3d_stats *stats, const at_fly_camera *fly,
-                     bool turntable, uint32_t fps) {
+                     bool turntable, bool can_switch, uint32_t fps) {
     const float scale   = 2.0f;
     const float margin  = 8.0f;
     const float padding = 8.0f;
@@ -101,19 +107,20 @@ static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float
                  "%s\n"
                  "%u parts, %u materials\n"
                  "\n"
-                 "T: turntable %s   R: reset camera\n"
+                 "%sT: turntable %s   R: reset camera\n"
                  "Hold right mouse: look   WASD: move   E/Q: up/down\n"
                  "Shift: faster   Wheel: speed   Esc: quit",
                  (unsigned)fps, (unsigned)stats->draw_calls, (unsigned)stats->triangles, path,
                  (unsigned)at_model_get_part_count(model),
-                 (unsigned)at_model_get_material_count(model), turntable ? "ON" : "OFF");
+                 (unsigned)at_model_get_material_count(model),
+                 can_switch ? "M: next model   " : "", turntable ? "ON" : "OFF");
     } else {
         snprintf(text, sizeof(text),
                  "Could not load the model:\n"
                  "%s\n"
                  "\n"
-                 "See the terminal for why. Esc: quit",
-                 path);
+                 "See the terminal for why. %sEsc: quit",
+                 path, can_switch ? "M: next model   " : "");
     }
 
     at_vec2 size = at_font_measure(font, text, scale);
@@ -136,7 +143,10 @@ static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float
 }
 
 int main(int argc, char **argv) {
-    const char *path = argc > 1 ? argv[1] : DEFAULT_MODEL;
+    /* A file from the command line, or the default models */
+    const char **paths      = argc > 1 ? (const char **)&argv[1] : k_default_models;
+    uint32_t     path_count = argc > 1 ? 1 : DEFAULT_MODEL_COUNT;
+    uint32_t     current    = 0;
 
     if (!at_platform_init()) {
         return 1;
@@ -170,7 +180,7 @@ int main(int argc, char **argv) {
     }
 
     /* The model may fail to load: the example still runs and says so */
-    at_model      *model = at_model_load(renderer, path);
+    at_model      *model = at_model_load(renderer, paths[current]);
     at_mesh       *floor = at_mesh_create_plane(renderer, 1.0f, 1.0f, 1, 1);
     at_renderer3d *r3d   = at_renderer3d_create(renderer);
     at_renderer2d *r2d   = at_renderer2d_create(renderer, NULL);
@@ -226,6 +236,16 @@ int main(int argc, char **argv) {
             if (at_window_was_key_pressed(window, AT_KEY_R)) {
                 reset_camera(&camera, &fly, &frame);
             }
+            if (path_count > 1 && at_window_was_key_pressed(window, AT_KEY_M)) {
+                /* Replace the model and fit the camera and floor to the new one */
+                at_model_destroy(renderer, model);
+                current    = (current + 1) % path_count;
+                model      = at_model_load(renderer, paths[current]);
+                frame      = measure_model(model);
+                floor_size = frame.radius * 8.0f;
+                angle      = 0.0f;
+                reset_camera(&camera, &fly, &frame);
+            }
             if (at_window_was_key_pressed(window, AT_KEY_T)) {
                 turntable = !turntable;
             }
@@ -256,8 +276,8 @@ int main(int argc, char **argv) {
 
             /* 2D on top */
             at_renderer2d_begin(r2d, &hud_camera);
-            draw_hud(r2d, font, (float)width, (float)height, path, model, &stats, &fly,
-                     turntable, fps);
+            draw_hud(r2d, font, (float)width, (float)height, paths[current], model, &stats,
+                     &fly, turntable, path_count > 1, fps);
             at_renderer2d_end(r2d);
 
             at_renderer_end_frame(renderer);

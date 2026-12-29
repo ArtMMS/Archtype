@@ -125,6 +125,16 @@ FetchContent_Declare(volk
 )
 FetchContent_MakeAvailable(volk)
 
+# cgltf: reads glTF 2.0 files (.gltf and .glb) for the model loader. A
+# single header; its implementation is compiled in src/renderer/cgltf_impl.c.
+# SOURCE_SUBDIR points nowhere so only the files are downloaded (nothing of
+# cgltf's own is built).
+FetchContent_Declare(cgltf
+    URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.14.zip
+    SOURCE_SUBDIR do-not-build
+)
+FetchContent_MakeAvailable(cgltf)
+
 # ---------------------------------------------------------------------------
 # Engine library
 # ---------------------------------------------------------------------------
@@ -136,8 +146,11 @@ add_library(archtype
     src/renderer/buffer.c
     src/renderer/camera2d.c
     src/renderer/camera3d.c
+    src/renderer/cgltf_impl.c
     src/renderer/fly_camera.c
     src/renderer/font.c
+    src/renderer/gltf_loader.c
+    src/renderer/gltf_materials.c
     src/renderer/image_loader.c
     src/renderer/mesh.c
     src/renderer/mesh_data.c
@@ -185,6 +198,12 @@ target_include_directories(archtype
         $<INSTALL_INTERFACE:include>
     PRIVATE
         ${PROJECT_SOURCE_DIR}/src
+        ${cgltf_SOURCE_DIR}
+)
+
+# cgltf is third-party code: build it without the engine's warnings
+set_source_files_properties(src/renderer/cgltf_impl.c PROPERTIES
+    COMPILE_OPTIONS "$<IF:$<C_COMPILER_ID:MSVC>,/w,-w>"
 )
 
 target_link_libraries(archtype

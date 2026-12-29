@@ -17,6 +17,12 @@ typedef struct at_image_data {
 /* folder. Free the result with at_image_free.                            */
 bool at_image_load(const char *path, at_image_data *image);
 
+/* Decodes an image file already in memory (e.g. one stored inside a     */
+/* model file). name is only used in messages. Free the result with      */
+/* at_image_free.                                                         */
+bool at_image_load_memory(const void *bytes, size_t size, const char *name,
+                          at_image_data *image);
+
 void at_image_free(at_image_data *image);
 
 #endif /* ARCHTYPE_RENDERER_IMAGE_LOADER_H */

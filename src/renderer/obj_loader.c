@@ -1033,14 +1033,4 @@ bool at_model_data_load_obj(at_model_data *data, const char *path) {
     return ok;
 }
 
-void at_model_data_free(at_model_data *data) {
-    if (!data) {
-        return;
-    }
-    for (uint32_t i = 0; i < data->part_count; ++i) {
-        at_mesh_data_free(&data->parts[i].mesh);
-    }
-    free(data->parts);
-    free(data->materials);
-    memset(data, 0, sizeof(*data));
-}
+/* at_model_data_free is in model.c: it frees data from every loader */

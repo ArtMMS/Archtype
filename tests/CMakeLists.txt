@@ -23,3 +23,8 @@ add_test(NAME mesh COMMAND test_mesh)
 add_executable(test_obj test_obj.c)
 target_link_libraries(test_obj PRIVATE Archtype::archtype)
 add_test(NAME obj COMMAND test_obj)
+
+# Models: glTF parsing (.gltf and .glb), node transforms and materials
+add_executable(test_gltf test_gltf.c)
+target_link_libraries(test_gltf PRIVATE Archtype::archtype)
+add_test(NAME gltf COMMAND test_gltf)

@@ -53,19 +53,32 @@ bool at_image_load(const char *path, at_image_data *image) {
         return false;
     }
 
-    SDL_IOStream *stream = SDL_IOFromConstMem(file, size);
-    if (!stream) {
-        fprintf(stderr, "[archtype] Could not read image %s: %s\n", path, SDL_GetError());
-        free(file);
+    bool ok = at_image_load_memory(file, size, path, image);
+    free(file);
+    return ok;
+}
+
+bool at_image_load_memory(const void *bytes, size_t size, const char *name,
+                          at_image_data *image) {
+    memset(image, 0, sizeof(*image));
+    if (!name) {
+        name = "<memory>";
+    }
+    if (!bytes || size == 0) {
+        fprintf(stderr, "[archtype] Image %s is empty\n", name);
         return false;
     }
 
-    /* true: the stream is closed after decoding (the memory stays ours) */
-    SDL_Surface *decoded = IMG_Load_IO(stream, true);
-    free(file);
+    SDL_IOStream *stream = SDL_IOFromConstMem(bytes, size);
+    if (!stream) {
+        fprintf(stderr, "[archtype] Could not read image %s: %s\n", name, SDL_GetError());
+        return false;
+    }
 
+    /* true: the stream is closed after decoding (the memory stays the caller's) */
+    SDL_Surface *decoded = IMG_Load_IO(stream, true);
     if (!decoded) {
-        fprintf(stderr, "[archtype] Could not decode image %s: %s\n", path, SDL_GetError());
+        fprintf(stderr, "[archtype] Could not decode image %s: %s\n", name, SDL_GetError());
         return false;
     }
 
@@ -75,20 +88,20 @@ bool at_image_load(const char *path, at_image_data *image) {
     SDL_DestroySurface(decoded);
 
     if (!rgba) {
-        fprintf(stderr, "[archtype] Could not convert image %s to RGBA: %s\n", path,
+        fprintf(stderr, "[archtype] Could not convert image %s to RGBA: %s\n", name,
                 SDL_GetError());
         return false;
     }
 
     if (rgba->w <= 0 || rgba->h <= 0) {
-        fprintf(stderr, "[archtype] Image has no pixels: %s\n", path);
+        fprintf(stderr, "[archtype] Image has no pixels: %s\n", name);
         SDL_DestroySurface(rgba);
         return false;
     }
 
     uint8_t *pixels = copy_rgba_pixels(rgba);
     if (!pixels) {
-        fprintf(stderr, "[archtype] Out of memory loading image: %s\n", path);
+        fprintf(stderr, "[archtype] Out of memory loading image: %s\n", name);
         SDL_DestroySurface(rgba);
         return false;
     }

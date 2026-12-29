@@ -1,0 +1,445 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Archtype example (hand-made)"
+  },
+  "extensionsUsed": [
+    "KHR_texture_transform",
+    "KHR_materials_emissive_strength"
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Totem",
+      "nodes": [
+        0
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "totem",
+      "children": [
+        1,
+        2,
+        3,
+        4,
+        7
+      ]
+    },
+    {
+      "name": "base",
+      "mesh": 0,
+      "translation": [
+        0,
+        0.25,
+        0
+      ],
+      "scale": [
+        2.4,
+        0.5,
+        2.4
+      ]
+    },
+    {
+      "name": "column",
+      "mesh": 0,
+      "translation": [
+        0,
+        1.5,
+        0
+      ],
+      "scale": [
+        0.7,
+        2.0,
+        0.7
+      ]
+    },
+    {
+      "name": "cap",
+      "mesh": 1,
+      "translation": [
+        0,
+        2.7,
+        0
+      ],
+      "rotation": [
+        0,
+        0.3826834323650898,
+        0,
+        0.9238795325112867
+      ],
+      "scale": [
+        1.3,
+        0.4,
+        1.3
+      ]
+    },
+    {
+      "name": "arms",
+      "translation": [
+        0,
+        1.8,
+        0
+      ],
+      "children": [
+        5,
+        6
+      ]
+    },
+    {
+      "name": "arm_left",
+      "mesh": 1,
+      "translation": [
+        -0.75,
+        0,
+        0
+      ],
+      "scale": [
+        0.8,
+        0.2,
+        0.3
+      ]
+    },
+    {
+      "name": "arm_right (mirrored)",
+      "mesh": 1,
+      "translation": [
+        0.75,
+        0,
+        0
+      ],
+      "scale": [
+        -0.8,
+        0.2,
+        0.3
+      ]
+    },
+    {
+      "name": "gem",
+      "mesh": 2,
+      "translation": [
+        0,
+        3.55,
+        0
+      ],
+      "scale": [
+        0.45,
+        0.7,
+        0.45
+      ]
+    }
+  ],
+  "meshes": [
+    {
+      "name": "stone block",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 0,
+            "NORMAL": 1,
+            "TEXCOORD_0": 2
+          },
+          "indices": 3,
+          "material": 0
+        }
+      ]
+    },
+    {
+      "name": "gold block",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 4,
+            "NORMAL": 5,
+            "TEXCOORD_0": 6
+          },
+          "indices": 7,
+          "material": 1
+        }
+      ]
+    },
+    {
+      "name": "crystal",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 8,
+            "NORMAL": 9,
+            "TEXCOORD_0": 10
+          },
+          "indices": 11,
+          "material": 2
+        }
+      ]
+    }
+  ],
+  "materials": [
+    {
+      "name": "stone",
+      "pbrMetallicRoughness": {
+        "baseColorTexture": {
+          "index": 0,
+          "extensions": {
+            "KHR_texture_transform": {
+              "scale": [
+                1,
+                1
+              ]
+            }
+          }
+        },
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.85
+      }
+    },
+    {
+      "name": "gold",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.83,
+          0.52,
+          0.12,
+          1.0
+        ],
+        "metallicFactor": 1.0,
+        "roughnessFactor": 0.3
+      }
+    },
+    {
+      "name": "crystal",
+      "pbrMetallicRoughness": {
+        "baseColorFactor": [
+          0.25,
+          0.65,
+          1.0,
+          0.55
+        ],
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.05
+      },
+      "emissiveFactor": [
+        0.05,
+        0.25,
+        0.6
+      ],
+      "extensions": {
+        "KHR_materials_emissive_strength": {
+          "emissiveStrength": 1.5
+        }
+      },
+      "alphaMode": "BLEND",
+      "doubleSided": true
+    }
+  ],
+  "textures": [
+    {
+      "source": 0,
+      "sampler": 0
+    }
+  ],
+  "samplers": [
+    {
+      "magFilter": 9729,
+      "minFilter": 9987,
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "images": [
+    {
+      "name": "stone blocks",
+      "bufferView": 12,
+      "mimeType": "image/png"
+    }
+  ],
+  "accessors": [
+    {
+      "bufferView": 0,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3",
+      "min": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "max": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "bufferView": 1,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 2,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 3,
+      "componentType": 5123,
+      "count": 36,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 4,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3",
+      "min": [
+        -0.5,
+        -0.5,
+        -0.5
+      ],
+      "max": [
+        0.5,
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "bufferView": 5,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5123,
+      "count": 36,
+      "type": "SCALAR"
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3",
+      "min": [
+        -1,
+        -1,
+        -1
+      ],
+      "max": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "bufferView": 9,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC3"
+    },
+    {
+      "bufferView": 10,
+      "componentType": 5126,
+      "count": 24,
+      "type": "VEC2"
+    },
+    {
+      "bufferView": 11,
+      "componentType": 5123,
+      "count": 24,
+      "type": "SCALAR"
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 288,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 576,
+      "byteLength": 192,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 768,
+      "byteLength": 72,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 840,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1128,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1416,
+      "byteLength": 192,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1608,
+      "byteLength": 72,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1680,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 1968,
+      "byteLength": 288,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2256,
+      "byteLength": 192,
+      "target": 34962
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2448,
+      "byteLength": 48,
+      "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 2496,
+      "byteLength": 1379
+    }
+  ],
+  "buffers": [
+    {
+      "byteLength": 3875,
+      "uri": "data:application/octet-stream;base64,AAAAPwAAAL8AAAA/AAAAPwAAAL8AAAC/AAAAPwAAAD8AAAC/AAAAPwAAAD8AAAA/AAAAvwAAAL8AAAC/AAAAvwAAAL8AAAA/AAAAvwAAAD8AAAA/AAAAvwAAAD8AAAC/AAAAvwAAAL8AAAA/AAAAPwAAAL8AAAA/AAAAPwAAAD8AAAA/AAAAvwAAAD8AAAA/AAAAPwAAAL8AAAC/AAAAvwAAAL8AAAC/AAAAvwAAAD8AAAC/AAAAPwAAAD8AAAC/AAAAvwAAAD8AAAA/AAAAPwAAAD8AAAA/AAAAPwAAAD8AAAC/AAAAvwAAAD8AAAC/AAAAvwAAAL8AAAC/AAAAPwAAAL8AAAC/AAAAPwAAAL8AAAA/AAAAvwAAAL8AAAA/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAgD8AAIA/AACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AACAPwAAgD8AAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAgD8AAIA/AACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AACAPwAAgD8AAIA/AAAAAAAAAAAAAAAAAAABAAIAAAACAAMABAAFAAYABAAGAAcACAAJAAoACAAKAAsADAANAA4ADAAOAA8AEAARABIAEAASABMAFAAVABYAFAAWABcAAAAAPwAAAL8AAAA/AAAAPwAAAL8AAAC/AAAAPwAAAD8AAAC/AAAAPwAAAD8AAAA/AAAAvwAAAL8AAAC/AAAAvwAAAL8AAAA/AAAAvwAAAD8AAAA/AAAAvwAAAD8AAAC/AAAAvwAAAL8AAAA/AAAAPwAAAL8AAAA/AAAAPwAAAD8AAAA/AAAAvwAAAD8AAAA/AAAAPwAAAL8AAAC/AAAAvwAAAL8AAAC/AAAAvwAAAD8AAAC/AAAAPwAAAD8AAAC/AAAAvwAAAD8AAAA/AAAAPwAAAD8AAAA/AAAAPwAAAD8AAAC/AAAAvwAAAD8AAAC/AAAAvwAAAL8AAAC/AAAAPwAAAL8AAAC/AAAAPwAAAL8AAAA/AAAAvwAAAL8AAAA/AACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAPwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAACAvwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIA/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAAAAAAIC/AAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgD8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgL8AAAAAAAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAgD8AAIA/AACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AACAPwAAgD8AAIA/AAAAAAAAAAAAAAAAAAAAAAAAgD8AAIA/AACAPwAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAgD8AAIA/AACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/AACAPwAAgD8AAIA/AAAAAAAAAAAAAAAAAAABAAIAAAACAAMABAAFAAYABAAGAAcACAAJAAoACAAKAAsADAANAA4ADAAOAA8AEAARABIAEAASABMAFAAVABYAFAAWABcAAAAAAAAAgD8AAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAIC/AAAAAAAAgL8AAAAAAAAAAAAAAAAAAIC/AACAPwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIC/AACAvwAAAAAAAAAAAAAAAAAAgL8AAAAAAACAvwAAAAAAAAAAAAAAAAAAAAAAAIC/AAAAAAAAgD8AAAAAAACAvwAAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAgL8AAAAAAAAAAAAAAAAAAIA/AACAvwAAAAAAAAAAAAAAAAAAgD8AAAAAAAAAAAAAAAAAAIA/AACAPwAAAAAAAAAAAAAAAAAAgL8AAAAAAACAPwAAAAAAAAAAAAAAAAAAAAAAAIA/Os0TPzrNEz86zRO/Os0TPzrNEz86zRO/Os0TPzrNEz86zRO/Os0TPzrNE786zRO/Os0TPzrNE786zRO/Os0TPzrNE786zRO/Os0TvzrNEz86zRO/Os0TvzrNEz86zRO/Os0TvzrNEz86zRO/Os0TvzrNE786zRO/Os0TvzrNE786zRO/Os0TvzrNE786zRO/Os0TvzrNEz86zRM/Os0TvzrNEz86zRM/Os0TvzrNEz86zRM/Os0TvzrNE786zRM/Os0TvzrNE786zRM/Os0TvzrNE786zRM/Os0TPzrNEz86zRM/Os0TPzrNEz86zRM/Os0TPzrNEz86zRM/Os0TPzrNE786zRM/Os0TPzrNE786zRM/Os0TPzrNE786zRM/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAAAPwAAAAAAAAAAAACAPwAAgD8AAIA/AAABAAIAAwAEAAUABgAHAAgACQAKAAsADAANAA4ADwAQABEAEgATABQAFQAWABcAiVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAFKklEQVR42r3WWVZbSQwG4Lvnfu2nrAsbAiYM9rXN4Hm2EwiQ7KE/SWQJ6XMccqtKJf36NVXz5d9//uqv8e/76m79dPljdT8bdg+zb36nxe32+Wr1+HX73HvbtovxOYHvy7uf2wH5X8exj/30+ji/sbl6+Pqyvn9Z9+1vnq5202vfL5u+W5PBWRh43Q6mbYdSou4wsJ30FuMLl4lS7ebbrrVJEfn5qHta3pK0fN+P7DslTB1A82HXEXzz0TkcYWDWdmbDznJ88b4ffhp47vEGRtrjzqj7cRiRho78cXFLF6uL0fnm+ep104eDDZiYhNXRdHDm9PdxHAaQYxd8KOwCRdHbbsiS5etmQB3t68dLlsgvHy7YJl+q7duhBAcg+iYGKDP0hAEYGSBH2jFQu8m1TUo/9iNW97NvUPugkXwgmPSIuUUFY+gWyPLy4zD24fdjdQdiBnl5F061HX7hBL+kUQmRH6s0/ty2EOAtYrbpu594R5yzpAFFIswAz2xyhU9uhQG6Sru0ISoeQMFuaZ+/WEp0LVfIs2QHe5RCJp5yRqhtUsonONh2SkPz1+sA6ZEekx7sEgtSkIuKylHRBjwjfG4H3k0WDR4cvWeQKvj0SEWSsKOIW9huuCYavw5jByLpjKeH+Y0LmXZ9gUoeev7i183KUTRGkCfXGIYj0n0YyBLHfWUN5Q2zWSCBK9I0lR7TADOnTHmiVeHCgFZeRm1nJCzJcIi8IHOFT/b3IRx106gyX5nv/UnGmTF+uDBtzzLtImGqXC1/Hx/glaO4lQ5IqGQjH2ROr+1TAiIxHjeM+68ukBMMS1S6YDkNols/eKvc5ll69i3BjLaz7pcHsNqpBI3qmV6HB1Qfsuq4D7tgOIMrWkJSlMx2yLAa9fxU0b6P4spOV8YiZmk79E565QdLDeKqT9jKIA+rTWZBDWBH0XERCHB4TDYIgMkw7P4Wq9VyfGRP7EdGPVy43vwf86AaemVFMj6M6l/d4dQHINE5Rt3sCoOS51NUTCRltwLDRTs8K9J4mTFLDzTVys5lNtTqU3RlxQ/Zxhh+s40HFT5owYwwIMQyG99ZpRPCMw+H1XuarNh7Si2ArVbuTvmRAbitup3nvMt0jKak9KiTFMxscryoAIlQBQiTj8+Bk509iiIGpIzM/MVPVXy40kb7Y6/SkW15ZbN8hSxafzbwXWp3HTkJMQ1AURVAHQml5KbsgjpyBiGPQSv2yFQ6ckWTqDwuMvmxi2Ic1uDCGM73NXA4QhQ6lmJS5nhxf5JKybE3S1ybjAF0dO3DRk/8tzk1T9kr99NoJ8eMBLW0lYFI9uplpyyF6pqWNv34VGVcXdayuIY9uJ30FKYAVA2TdL2q7PNV8XfrAN7qPxABGzNy069sOeTrg9d/cEW+CgZ3YazWi3qbVfnuihzsfK3YSMsmHFzcKhwMUleBrW4ayZ4RqzEgAGygniSTcNDrqMZ4xTJGb9txughtUSLN+y6Im+cryAX2FKeqdqEGeunNXvQ5cqM48k0X+b64SeCX+dqIPuZVEV1vG+GJOoiRNOpW14x+9wdUzYN8qkSDjMm+DmN2ApDhuh/VOLIsQFkW0aiVd1TuQ3ZTC5ez8GIGbXMwOK43qA9LvyK9bER7ME9yImYf61f61nQLBDkyD0lmUzla3EV9PcfbRuSjheSMq9dHFREmCx1ij+n0Pt6Abcmf8nVcdYdVZNLWuJNN4gqD1RQ3+a6uinX/kE+KCjJaqhJ9V76Vu1BWPWG13uEE5Nh82P0PbL427A6hG64AAAAASUVORK5CYII="
+    }
+  ]
+}

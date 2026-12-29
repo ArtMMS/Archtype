@@ -136,13 +136,15 @@ target_link_libraries(materials3d_c PRIVATE Archtype::archtype)
 add_executable(lights3d_c c/lights3d/main.c)
 target_link_libraries(lights3d_c PRIVATE Archtype::archtype)
 
-# 3D models: loads an OBJ file with its MTL materials (models/crate.obj, or
-# any file passed on the command line) and fits the camera to it
+# 3D models: loads OBJ (with MTL materials) and glTF files (models/crate.obj
+# and models/totem.gltf, or any file passed on the command line) and fits the
+# camera to them
 add_executable(models3d_c c/models3d/main.c)
 target_link_libraries(models3d_c PRIVATE Archtype::archtype)
 archtype_add_assets(models3d_c models
     c/models3d/crate.obj
     c/models3d/crate.mtl
+    c/models3d/totem.gltf
 )
 
 # 3D normal maps: bricks, tiles and hammered metal made by code, on flat

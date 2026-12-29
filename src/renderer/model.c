@@ -45,41 +45,79 @@ static bool has_extension(const char *path, const char *extension) {
     return true;
 }
 
-/* What the model already loaded: textures[i] came from paths[i] in */
-/* spaces[i]                                                         */
-typedef struct texture_cache {
-    const char            **paths;
-    at_texture_color_space *spaces;
-} texture_cache;
+/* Where a texture comes from and how it is sampled: two materials with */
+/* the same key share one texture                                       */
+typedef struct texture_key {
+    const char            *path;  /* Used when image is 0                  */
+    uint32_t               image; /* From 1, into the data's images        */
+    at_texture_color_space space;
+    at_texture_wrap        wrap;
+    at_texture_filter      filter;
+} texture_key;
 
-/* Loads a texture once: materials naming the same file (in the same    */
-/* color space) share it. NULL if it failed to load.                    */
-static at_texture *load_texture(at_renderer *renderer, at_model *model, texture_cache *cache,
-                                const char *path, at_texture_color_space space) {
+static bool same_key(const texture_key *a, const texture_key *b) {
+    if (a->image != b->image || a->space != b->space || a->wrap != b->wrap ||
+        a->filter != b->filter) {
+        return false;
+    }
+    return a->image != 0 || strcmp(a->path, b->path) == 0;
+}
+
+/* Loads a texture once: keys[i] is where model->textures[i] came from. */
+/* NULL if it failed to load.                                           */
+static at_texture *load_texture(at_renderer *renderer, at_model *model, texture_key *keys,
+                                const at_model_data *data, const texture_key *key) {
     for (uint32_t i = 0; i < model->texture_count; ++i) {
-        if (cache->spaces[i] == space && strcmp(cache->paths[i], path) == 0) {
+        if (same_key(&keys[i], key)) {
             return model->textures[i];
         }
     }
 
     at_texture_options options;
     memset(&options, 0, sizeof(options));
-    options.filter      = AT_TEXTURE_FILTER_LINEAR;
-    options.wrap        = AT_TEXTURE_WRAP_REPEAT;
-    options.color_space = space;
+    options.filter      = key->filter;
+    options.wrap        = key->wrap;
+    options.color_space = key->space;
     options.mipmaps     = true;
 
-    at_texture *texture = at_texture_load(renderer, path, &options);
-    if (!texture) {
-        fprintf(stderr, "[archtype] Model texture left out: %s\n", path);
+    at_texture *texture = NULL;
+    if (key->image == 0) {
+        texture = at_texture_load(renderer, key->path, &options);
+        if (!texture) {
+            fprintf(stderr, "[archtype] Model texture left out: %s\n", key->path);
+        }
+    } else if (key->image <= data->image_count) {
+        const at_model_image_data *image = &data->images[key->image - 1];
+        texture = at_texture_load_memory(renderer, image->bytes, image->size, &options);
+        if (!texture) {
+            fprintf(stderr, "[archtype] Model texture left out: stored image %u\n",
+                    (unsigned)key->image);
+        }
+    } else {
+        fprintf(stderr, "[archtype] Model texture left out: image %u doesn't exist\n",
+                (unsigned)key->image);
     }
 
     /* Remembered even when it failed, so it is only tried once */
-    cache->paths[model->texture_count]    = path;
-    cache->spaces[model->texture_count]   = space;
+    keys[model->texture_count]            = *key;
     model->textures[model->texture_count] = texture;
     model->texture_count++;
     return texture;
+}
+
+/* The key of a material's texture; false if it has none */
+static bool make_key(texture_key *key, const char *path, uint32_t image,
+                     at_texture_color_space space, at_texture_wrap wrap,
+                     at_texture_filter filter) {
+    if (image == 0 && path[0] == '\0') {
+        return false;
+    }
+    key->path   = path;
+    key->image  = image;
+    key->space  = space;
+    key->wrap   = wrap;
+    key->filter = filter;
+    return true;
 }
 
 static void grow_bounds(at_model *model, const at_mesh_data *mesh, bool *first) {
@@ -118,10 +156,8 @@ at_model *at_model_create(at_renderer *renderer, const at_model_data *data) {
     }
 
     /* At most two textures per material (base and normal) */
-    uint32_t      max_textures = data->material_count * 2;
-    texture_cache cache;
-    cache.paths  = (const char **)calloc(max_textures, sizeof(*cache.paths));
-    cache.spaces = (at_texture_color_space *)calloc(max_textures, sizeof(*cache.spaces));
+    uint32_t     max_textures = data->material_count * 2;
+    texture_key *keys         = (texture_key *)calloc(max_textures, sizeof(*keys));
 
     model->meshes         = (at_mesh **)calloc(data->part_count, sizeof(*model->meshes));
     model->part_materials = (uint32_t *)calloc(data->part_count,
@@ -130,11 +166,10 @@ at_model *at_model_create(at_renderer *renderer, const at_model_data *data) {
                                                   sizeof(*model->materials));
     model->textures       = (at_texture **)calloc(max_textures, sizeof(*model->textures));
 
-    if (!cache.paths || !cache.spaces || !model->meshes || !model->part_materials ||
-        !model->materials || !model->textures) {
+    if (!keys || !model->meshes || !model->part_materials || !model->materials ||
+        !model->textures) {
         fprintf(stderr, "[archtype] Failed to allocate a model\n");
-        free((void *)cache.paths);
-        free(cache.spaces);
+        free(keys);
         at_model_destroy(renderer, model);
         return NULL;
     }
@@ -144,20 +179,25 @@ at_model *at_model_create(at_renderer *renderer, const at_model_data *data) {
     model->material_count = data->material_count;
     for (uint32_t i = 0; i < data->material_count; ++i) {
         const at_model_material_data *source = &data->materials[i];
-        model->materials[i]                  = source->material;
-        if (source->base_texture_path[0] != '\0') {
-            model->materials[i].base_texture =
-                load_texture(renderer, model, &cache, source->base_texture_path,
-                             AT_TEXTURE_COLOR_SPACE_SRGB);
+        texture_key                   key;
+
+        model->materials[i]                = source->material;
+        model->materials[i].base_texture   = NULL;
+        model->materials[i].normal_texture = NULL;
+
+        if (make_key(&key, source->base_texture_path, source->base_texture_image,
+                     AT_TEXTURE_COLOR_SPACE_SRGB, source->base_texture_wrap,
+                     source->base_texture_filter)) {
+            model->materials[i].base_texture = load_texture(renderer, model, keys, data, &key);
         }
-        if (source->normal_texture_path[0] != '\0') {
-            model->materials[i].normal_texture =
-                load_texture(renderer, model, &cache, source->normal_texture_path,
-                             AT_TEXTURE_COLOR_SPACE_LINEAR);
+        if (make_key(&key, source->normal_texture_path, source->normal_texture_image,
+                     AT_TEXTURE_COLOR_SPACE_LINEAR, source->normal_texture_wrap,
+                     source->normal_texture_filter)) {
+            model->materials[i].normal_texture = load_texture(renderer, model, keys, data,
+                                                              &key);
         }
     }
-    free((void *)cache.paths); /* They pointed into data */
-    free(cache.spaces);
+    free(keys); /* Their paths pointed into data */
 
     /* Meshes */
     bool first = true;
@@ -182,13 +222,18 @@ at_model *at_model_load(at_renderer *renderer, const char *path) {
     if (!renderer || !path) {
         return NULL;
     }
-    if (!has_extension(path, ".obj")) {
-        fprintf(stderr, "[archtype] Unknown model format (only .obj for now): %s\n", path);
-        return NULL;
-    }
 
     at_model_data data;
-    if (!at_model_data_load_obj(&data, path)) {
+    bool          loaded = false;
+    if (has_extension(path, ".obj")) {
+        loaded = at_model_data_load_obj(&data, path);
+    } else if (has_extension(path, ".gltf") || has_extension(path, ".glb")) {
+        loaded = at_model_data_load_gltf(&data, path);
+    } else {
+        fprintf(stderr, "[archtype] Unknown model format (.obj, .gltf or .glb): %s\n", path);
+        return NULL;
+    }
+    if (!loaded) {
         return NULL;
     }
 
@@ -222,6 +267,26 @@ void at_model_destroy(at_renderer *renderer, at_model *model) {
     free(model->materials);
     free(model->textures);
     free(model);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Model data                                                                */
+/* ------------------------------------------------------------------------ */
+
+void at_model_data_free(at_model_data *data) {
+    if (!data) {
+        return;
+    }
+    for (uint32_t i = 0; i < data->part_count; ++i) {
+        at_mesh_data_free(&data->parts[i].mesh);
+    }
+    for (uint32_t i = 0; i < data->image_count; ++i) {
+        free(data->images[i].bytes);
+    }
+    free(data->parts);
+    free(data->materials);
+    free(data->images);
+    memset(data, 0, sizeof(*data));
 }
 
 /* ------------------------------------------------------------------------ */

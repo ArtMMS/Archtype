@@ -8,12 +8,14 @@
 #include "archtype/renderer/mesh.h"
 #include "archtype/renderer/renderer.h"
 #include "archtype/renderer/renderer3d.h"
+#include "archtype/renderer/texture.h"
 
 AT_EXTERN_C_BEGIN
 
 /*
  * 3D models loaded from files: one or more meshes ("parts"), each with a
- * material. Supported formats: Wavefront OBJ, with its MTL materials.
+ * material. Supported formats: Wavefront OBJ (with its MTL materials) and
+ * glTF 2.0 (.gltf and .glb).
  *
  * There are two levels, like meshes:
  *
@@ -53,9 +55,40 @@ AT_EXTERN_C_BEGIN
  *   converted to sRGB, the space of every engine color. Texture options
  *   (-s, -o, -bm, ...) are skipped.
  *
- * Paths: mtllib and texture paths are relative to the file that names
- * them. A relative model path is resolved from the executable's folder,
- * like every asset.
+ * glTF files (.gltf with its .bin and images, or a single .glb):
+ *   - Buffers and images can be separate files, data: URIs (base64) or,
+ *     in .glb files, stored inside the file.
+ *   - The default scene is read (or the first one, or every root node).
+ *     Each node's transform, with its parents', is applied to the vertices
+ *     of its mesh: the model comes out flat, as parts already in place. A
+ *     mesh used by several nodes becomes several parts.
+ *   - Each primitive becomes a part. Triangles, triangle strips and
+ *     triangle fans are read; points and lines are skipped. Read
+ *     attributes: POSITION, NORMAL, TANGENT and TEXCOORD_0 (any component
+ *     type, also with KHR_mesh_quantization). Missing normals or tangents
+ *     are computed, as for OBJ. Vertex colors, skins, morph targets,
+ *     animations, cameras and lights are ignored for now.
+ *   - glTF uses the engine's conventions (right-handed, +Y up, texture
+ *     (0, 0) at the top-left), so nothing is flipped.
+ *   - Meshes compressed with Draco or meshopt can't be read.
+ *
+ * glTF materials (metallic-roughness, converted to at_material):
+ *   baseColorFactor -> base_color (linear in glTF, converted to sRGB)
+ *   baseColorTexture -> base texture   normalTexture (scale) -> normal map
+ *   emissiveFactor (KHR_materials_emissive_strength) -> emissive, unless
+ *   there is an emissive texture, which isn't supported yet (the whole
+ *   surface would glow)
+ *   alphaMode MASK -> alpha_cutoff     BLEND -> transparent
+ *   doubleSided -> double_sided        KHR_materials_unlit -> unlit
+ *   roughness and metallic -> specular and shininess, roughly: smoother
+ *   surfaces get smaller, stronger highlights
+ *   KHR_texture_transform (of the base texture) -> uv_scale and uv_offset
+ *   Texture samplers set the wrap and filter. Metallic-roughness and
+ *   occlusion textures are ignored (the 3D renderer isn't PBR).
+ *
+ * Paths: mtllib, buffer and texture paths are relative to the file that
+ * names them. A relative model path is resolved from the executable's
+ * folder, like every asset.
  */
 
 #define AT_MODEL_NAME_MAX 64
@@ -65,11 +98,27 @@ AT_EXTERN_C_BEGIN
 /* Model data (CPU)                                                          */
 /* ------------------------------------------------------------------------ */
 
+/* An image file stored inside the model file (.glb, or a data: URI): its */
+/* bytes, still encoded (PNG, JPG...).                                     */
+typedef struct at_model_image_data {
+    uint8_t *bytes;
+    size_t   size;
+} at_model_image_data;
+
+/* Each texture comes from a file (its path) or from an image stored in the */
+/* model file (its image number: images[image - 1]). Zero-initialized, a    */
+/* material has no textures, and they repeat with linear filtering.         */
 typedef struct at_model_material_data {
-    char        name[AT_MODEL_NAME_MAX];
-    at_material material;  /* base_texture is NULL: the textures are paths */
-    char        base_texture_path[AT_MODEL_PATH_MAX];   /* "" if none      */
-    char        normal_texture_path[AT_MODEL_PATH_MAX]; /* "" if none      */
+    char              name[AT_MODEL_NAME_MAX];
+    at_material       material;  /* The textures are NULL: see below    */
+    char              base_texture_path[AT_MODEL_PATH_MAX];   /* "" if none */
+    char              normal_texture_path[AT_MODEL_PATH_MAX]; /* "" if none */
+    uint32_t          base_texture_image;   /* From 1; 0: use the path      */
+    uint32_t          normal_texture_image; /* From 1; 0: use the path      */
+    at_texture_wrap   base_texture_wrap;
+    at_texture_wrap   normal_texture_wrap;
+    at_texture_filter base_texture_filter;
+    at_texture_filter normal_texture_filter;
 } at_model_material_data;
 
 typedef struct at_model_part_data {
@@ -83,6 +132,8 @@ typedef struct at_model_data {
     uint32_t                part_count;
     at_model_material_data *materials; /* Parts without a known material use */
     uint32_t                material_count; /* one named "default"            */
+    at_model_image_data    *images;    /* Images stored in the file (glTF)   */
+    uint32_t                image_count;
 } at_model_data;
 
 /* Loads an OBJ file and the MTL files it names. Returns false (logging */
@@ -96,6 +147,16 @@ AT_API bool at_model_data_load_obj(at_model_data *data, const char *path);
 AT_API bool at_model_data_parse_obj(at_model_data *data, const char *obj, size_t obj_size,
                                     const char *mtl, size_t mtl_size);
 
+/* Loads a glTF file (.gltf or .glb) and the buffers it names. Returns   */
+/* false (logging why) on failure, or if its scene has no triangles. Free */
+/* the result with at_model_data_free.                                    */
+AT_API bool at_model_data_load_gltf(at_model_data *data, const char *path);
+
+/* The same from a file in memory (.gltf text or .glb bytes). Its buffers */
+/* must be inside it (data: URIs or the .glb's own); image file paths are */
+/* kept as written.                                                       */
+AT_API bool at_model_data_parse_gltf(at_model_data *data, const void *file, size_t size);
+
 /* Frees the data. Passing NULL or data that failed to load is allowed. */
 AT_API void at_model_data_free(at_model_data *data);
 
@@ -106,13 +167,14 @@ AT_API void at_model_data_free(at_model_data *data);
 /* Opaque model handle. */
 typedef struct at_model at_model;
 
-/* Loads a model file (by its extension: .obj). Returns NULL on failure. */
+/* Loads a model file, by its extension: .obj, .gltf or .glb. Returns  */
+/* NULL on failure.                                                    */
 AT_API at_model *at_model_load(at_renderer *renderer, const char *path);
 
 /* Creates a model from data, loading its textures with mipmaps, each    */
-/* file once: base textures in sRGB, normal maps linear. A texture that   */
-/* fails to load is left out, with a warning. The data can be freed       */
-/* afterwards. Returns NULL on failure.                                   */
+/* file or stored image once: base textures in sRGB, normal maps linear.  */
+/* A texture that fails to load is left out, with a warning. The data can */
+/* be freed afterwards. Returns NULL on failure.                          */
 AT_API at_model *at_model_create(at_renderer *renderer, const at_model_data *data);
 
 /* Destroys the model, its meshes and its textures. Passing NULL is   */

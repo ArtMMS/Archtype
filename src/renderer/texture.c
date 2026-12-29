@@ -144,6 +144,28 @@ at_texture *at_texture_load(at_renderer *renderer, const char *path,
     return texture;
 }
 
+at_texture *at_texture_load_memory(at_renderer *renderer, const void *bytes, size_t size,
+                                   const at_texture_options *options) {
+    if (!renderer || !bytes || size == 0) {
+        return NULL;
+    }
+
+    at_image_data image;
+    if (!at_image_load_memory(bytes, size, "<memory>", &image)) {
+        return NULL;
+    }
+
+    at_texture *texture = at_texture_create(renderer, image.width, image.height,
+                                            image.pixels, options);
+    if (texture) {
+        fprintf(stderr, "[archtype] Texture loaded from memory (%ux%u, %u mip levels)\n",
+                image.width, image.height, texture->image.mip_levels);
+    }
+
+    at_image_free(&image);
+    return texture;
+}
+
 void at_texture_get_size(const at_texture *texture, uint32_t *width, uint32_t *height) {
     if (width) {
         *width = texture->image.extent.width;

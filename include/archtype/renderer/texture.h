@@ -46,6 +46,12 @@ typedef struct at_texture_options {
 AT_API at_texture *at_texture_load(at_renderer *renderer, const char *path,
                                    const at_texture_options *options);
 
+/* Loads a texture from an image file already in memory (its bytes, e.g. */
+/* a PNG or JPG stored inside another file). options may be NULL.        */
+/* Returns NULL on failure.                                              */
+AT_API at_texture *at_texture_load_memory(at_renderer *renderer, const void *bytes,
+                                          size_t size, const at_texture_options *options);
+
 /* Creates a texture from RGBA pixels in memory: 4 bytes per pixel,      */
 /* rows from top to bottom. options may be NULL. Returns NULL on failure. */
 AT_API at_texture *at_texture_create(at_renderer *renderer, uint32_t width, uint32_t height,
