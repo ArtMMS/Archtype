@@ -427,6 +427,10 @@ void at_renderer_destroy(at_renderer *renderer) {
     free(renderer);
 }
 
+bool at_renderer_supports_wireframe(const at_renderer *renderer) {
+    return renderer && renderer->context.wireframe_supported;
+}
+
 void at_renderer_get_size(const at_renderer *renderer, uint32_t *width, uint32_t *height) {
     VkExtent2D extent = at_renderer_current_extent(renderer);
     if (width) {

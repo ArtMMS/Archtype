@@ -27,6 +27,7 @@ typedef struct at_vk_context {
     /* GPU */
     VkPhysicalDevice           physical_device;
     VkPhysicalDeviceProperties physical_device_properties;
+    bool                       wireframe_supported; /* fillModeNonSolid is on */
 
     /* Logical device and queues */
     VkDevice                 device;

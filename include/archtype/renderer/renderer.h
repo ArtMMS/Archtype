@@ -33,6 +33,10 @@ AT_API void at_renderer_destroy(at_renderer *renderer);
 /* ratios.                                                                */
 AT_API void at_renderer_get_size(const at_renderer *renderer, uint32_t *width, uint32_t *height);
 
+/* True if the GPU can draw wireframe (at_pipeline_desc.wireframe and the */
+/* 3D renderer's wireframe modes). Every desktop GPU can.                 */
+AT_API bool at_renderer_supports_wireframe(const at_renderer *renderer);
+
 /* Sets the color the screen is cleared to at the start of each frame.   */
 /* Components go from 0 to 1 and are sRGB, like a color picker value.    */
 /* The default is black.                                                 */

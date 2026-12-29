@@ -51,11 +51,14 @@ typedef struct at_material {
     bool        unlit;             /* Ignore lights: color + emissive as is    */
     bool        cast_shadows;      /* Cast shadows, when they are on (opaque   */
                                    /* materials without alpha_cutoff only)     */
+    bool        wireframe;         /* Only the triangles' edges, in base_color */
+                                   /* with no lighting (for debugging; see     */
+                                   /* at_renderer3d_set_wireframe)             */
 } at_material;
 
 /* White, no textures, normal strength 1, no texture scaling, a soft */
 /* highlight, no emission, opaque (not additive), one-sided, lit,    */
-/* casting shadows.                                                  */
+/* casting shadows, filled (not wireframe).                          */
 static inline at_material at_material_make(void) {
     at_material material;
     material.base_color        = at_color_white();
@@ -74,6 +77,7 @@ static inline at_material at_material_make(void) {
     material.double_sided      = false;
     material.unlit             = false;
     material.cast_shadows      = true;
+    material.wireframe         = false;
     return material;
 }
 

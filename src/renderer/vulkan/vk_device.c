@@ -272,6 +272,14 @@ bool at_vk_device_create(at_vk_context *context) {
     features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
     features.pNext = &features13;
 
+    /* Optional: drawing triangles as their edges (wireframe), for debugging */
+    VkPhysicalDeviceFeatures supported;
+    vkGetPhysicalDeviceFeatures(context->physical_device, &supported);
+    if (supported.fillModeNonSolid) {
+        features.features.fillModeNonSolid = VK_TRUE;
+    }
+    context->wireframe_supported = supported.fillModeNonSolid == VK_TRUE;
+
     VkDeviceCreateInfo create_info;
     memset(&create_info, 0, sizeof(create_info));
     create_info.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;

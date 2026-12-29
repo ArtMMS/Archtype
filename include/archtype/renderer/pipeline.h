@@ -117,6 +117,11 @@ typedef struct at_pipeline_desc {
     at_front_face         front_face;
     at_blend_mode         blend_mode;
 
+    /* Draw triangles as their edges only, 1 pixel wide (for debugging).  */
+    /* Needs GPU support (at_renderer_supports_wireframe): without it,    */
+    /* triangles are filled, with a warning.                              */
+    bool                  wireframe;
+
     /* Depth buffer: one per window, cleared every frame to the far plane. */
     /* A pixel passes the test if it is as close as, or closer than, what  */
     /* is already there.                                                   */

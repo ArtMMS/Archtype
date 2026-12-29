@@ -70,6 +70,11 @@ AT_EXTERN_C_BEGIN
  * at_renderer3d_draw_sprite, see sprite3d.h): flat images in the world,
  * collected and sorted like meshes (each one is a mesh draw call).
  *
+ * Wireframe (at_renderer3d_set_wireframe, at_material.wireframe): the
+ * triangles' edges, to see how meshes are built, for debugging. Needs GPU
+ * support (at_renderer_supports_wireframe); without it, meshes are drawn
+ * as usual.
+ *
  * Normal maps (at_material.normal_texture) need the mesh's tangents: the
  * engine's meshes and loaded models have them. See material.h.
  *
@@ -108,6 +113,13 @@ AT_EXTERN_C_BEGIN
 
 /* Opaque 3D renderer handle. */
 typedef struct at_renderer3d at_renderer3d;
+
+/* How meshes show their triangles (at_renderer3d_set_wireframe). */
+typedef enum at_wireframe_mode {
+    AT_WIREFRAME_OFF = 0, /* Filled, as usual (default)                       */
+    AT_WIREFRAME_OVERLAY, /* Filled, with their edges on top in one color     */
+    AT_WIREFRAME_ONLY     /* Only the edges, each mesh in its base color      */
+} at_wireframe_mode;
 
 #define AT_RENDERER3D_MAX_PASSES             8  /* begin/end pairs per frame */
 #define AT_RENDERER3D_MAX_DIRECTIONAL_LIGHTS 4  /* Per pass                  */
@@ -201,6 +213,15 @@ AT_API void at_renderer3d_set_shadows(at_renderer3d *renderer3d,
 
 /* The current shadow settings (enabled is false when they are off). */
 AT_API at_shadow_settings at_renderer3d_get_shadows(const at_renderer3d *renderer3d);
+
+/* Wireframe for every mesh (see at_wireframe_mode). color (sRGB, its alpha */
+/* fades the lines) is the edges' color with AT_WIREFRAME_OVERLAY. Meshes   */
+/* whose material has wireframe are drawn as edges in any mode. Drawn as    */
+/* edges only, meshes cast no shadows.                                      */
+AT_API void at_renderer3d_set_wireframe(at_renderer3d *renderer3d, at_wireframe_mode mode,
+                                        at_color color);
+
+AT_API at_wireframe_mode at_renderer3d_get_wireframe(const at_renderer3d *renderer3d);
 
 AT_EXTERN_C_END
 

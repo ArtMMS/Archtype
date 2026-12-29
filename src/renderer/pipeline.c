@@ -334,6 +334,13 @@ static at_pipeline *create_pipeline(at_renderer *renderer, const at_pipeline_des
     memset(&rasterization, 0, sizeof(rasterization));
     rasterization.sType       = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     rasterization.polygonMode = VK_POLYGON_MODE_FILL;
+    if (desc->wireframe) {
+        if (renderer->context.wireframe_supported) {
+            rasterization.polygonMode = VK_POLYGON_MODE_LINE;
+        } else {
+            fprintf(stderr, "[archtype] The GPU can't draw wireframe: triangles are filled\n");
+        }
+    }
     rasterization.cullMode    = to_vk_cull_mode(desc->cull_mode);
     rasterization.frontFace   = to_vk_front_face(desc->front_face);
     rasterization.lineWidth   = 1.0f;

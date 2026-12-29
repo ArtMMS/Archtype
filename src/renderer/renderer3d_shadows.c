@@ -211,9 +211,9 @@ static at_mat4 fit_light(const at_camera3d *camera, float aspect, at_vec3 light_
 /* Drawing                                                                   */
 /* ------------------------------------------------------------------------ */
 
-static bool casts_shadow(const at_draw_item3d *item) {
+static bool casts_shadow(const at_renderer3d *renderer3d, const at_draw_item3d *item) {
     return !(item->pipeline & AT_PIPELINE3D_TRANSPARENT) && item->material.cast_shadows
-        && item->material.alpha_cutoff <= 0.0f;
+        && item->material.alpha_cutoff <= 0.0f && !at_r3d_wire_only(renderer3d, item);
 }
 
 void at_r3d_render_shadows(at_renderer3d *renderer3d, float aspect, at_frame_uniforms3d *frame) {
@@ -257,7 +257,7 @@ void at_r3d_render_shadows(at_renderer3d *renderer3d, float aspect, at_frame_uni
 
     for (uint32_t i = 0; i < renderer3d->item_count; ++i) {
         const at_draw_item3d *item = &renderer3d->items[i];
-        if (!casts_shadow(item)) {
+        if (!casts_shadow(renderer3d, item)) {
             continue;
         }
 

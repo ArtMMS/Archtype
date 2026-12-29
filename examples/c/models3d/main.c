@@ -17,6 +17,7 @@
  *   Mouse wheel:               change the speed
  *   M:                         next model (without a file on the command line)
  *   T:                         turntable (spin the model) on / off
+ *   F:                         wireframe: off, over the model, edges only
  *   R:                         reset the camera
  *   Esc:                       quit
  */
@@ -95,7 +96,8 @@ static void add_lights(at_renderer3d *r3d) {
 static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float height,
                      const char *path, const at_model *model,
                      const at_renderer3d_stats *stats, const at_fly_camera *fly,
-                     bool turntable, bool can_switch, uint32_t fps) {
+                     bool turntable, bool can_switch, int wireframe, uint32_t fps) {
+    static const char *wireframe_names[3] = { "off", "over", "edges only" };
     const float scale   = 2.0f;
     const float margin  = 8.0f;
     const float padding = 8.0f;
@@ -107,13 +109,14 @@ static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float
                  "%s\n"
                  "%u parts, %u materials\n"
                  "\n"
-                 "%sT: turntable %s   R: reset camera\n"
+                 "%sT: turntable %s   F: wireframe %s   R: reset camera\n"
                  "Hold right mouse: look   WASD: move   E/Q: up/down\n"
                  "Shift: faster   Wheel: speed   Esc: quit",
                  (unsigned)fps, (unsigned)stats->draw_calls, (unsigned)stats->triangles, path,
                  (unsigned)at_model_get_part_count(model),
                  (unsigned)at_model_get_material_count(model),
-                 can_switch ? "M: next model   " : "", turntable ? "ON" : "OFF");
+                 can_switch ? "M: next model   " : "", turntable ? "ON" : "OFF",
+                 wireframe_names[wireframe % 3]);
     } else {
         snprintf(text, sizeof(text),
                  "Could not load the model:\n"
@@ -201,6 +204,7 @@ int main(int argc, char **argv) {
         floor_material.specular    = 0.1f;
 
         bool        turntable  = false;
+        int         wireframe  = AT_WIREFRAME_OFF;
         float       angle      = 0.0f;
         at_camera2d hud_camera = at_camera2d_make();
         double      last_time  = at_platform_get_time();
@@ -249,6 +253,11 @@ int main(int argc, char **argv) {
             if (at_window_was_key_pressed(window, AT_KEY_T)) {
                 turntable = !turntable;
             }
+            if (at_window_was_key_pressed(window, AT_KEY_F)) {
+                wireframe = (wireframe + 1) % 3;
+            }
+            at_renderer3d_set_wireframe(r3d, (at_wireframe_mode)wireframe,
+                                        at_color_rgba(0.08f, 0.08f, 0.08f, 0.9f));
             if (turntable) {
                 angle += dt * 0.6f;
             }
@@ -277,7 +286,7 @@ int main(int argc, char **argv) {
             /* 2D on top */
             at_renderer2d_begin(r2d, &hud_camera);
             draw_hud(r2d, font, (float)width, (float)height, paths[current], model, &stats,
-                     &fly, turntable, path_count > 1, fps);
+                     &fly, turntable, path_count > 1, wireframe, fps);
             at_renderer2d_end(r2d);
 
             at_renderer_end_frame(renderer);

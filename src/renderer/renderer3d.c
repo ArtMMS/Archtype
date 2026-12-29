@@ -253,7 +253,7 @@ at_renderer3d *at_renderer3d_create(at_renderer *renderer) {
     if (!create_pipelines(renderer3d) || !create_default_textures(renderer3d) ||
         !create_frame_buffers(renderer3d) || !grow_items(renderer3d) ||
         !at_r3d_create_sky(renderer3d) || !at_r3d_create_shadows(renderer3d) ||
-        !at_r3d_create_sprites(renderer3d)) {
+        !at_r3d_create_sprites(renderer3d) || !at_r3d_create_wireframe(renderer3d)) {
         at_renderer3d_destroy(renderer3d);
         return NULL;
     }
@@ -269,6 +269,7 @@ void at_renderer3d_destroy(at_renderer3d *renderer3d) {
 
     at_renderer *renderer = renderer3d->renderer;
 
+    at_r3d_destroy_wireframe(renderer3d);
     at_r3d_destroy_sprites(renderer3d);
     at_r3d_destroy_shadows(renderer3d);
     at_r3d_destroy_sky(renderer3d);
@@ -402,6 +403,10 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
             bound_pipeline = AT_PIPELINE3D_COUNT; /* The sky's pipeline is bound now */
         }
 
+        if (at_r3d_wire_only(renderer3d, item)) {
+            continue; /* Only its edges, drawn at the end */
+        }
+
         if (item->pipeline != bound_pipeline) {
             at_renderer_bind_pipeline(renderer, renderer3d->pipelines[item->pipeline]);
             bound_pipeline = item->pipeline;
@@ -429,6 +434,10 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
     if (!sky_drawn) {
         at_r3d_draw_sky(renderer3d, aspect); /* No transparent meshes in this pass */
     }
+
+    /* 5. Edges: of the meshes drawn as edges only, and over every mesh */
+    /*    with AT_WIREFRAME_OVERLAY                                     */
+    at_r3d_draw_wireframe(renderer3d);
 
     renderer3d->item_count = 0;
 }

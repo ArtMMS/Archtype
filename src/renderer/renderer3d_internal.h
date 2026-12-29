@@ -8,6 +8,7 @@
 /*   renderer3d_sky.c      the sky                                            */
 /*   renderer3d_shadows.c  shadows of the directional light                   */
 /*   renderer3d_sprites.c  billboards and sprites in the world                */
+/*   renderer3d_wireframe.c  meshes drawn as their edges                      */
 
 #include "archtype/renderer/renderer3d.h"
 #include "renderer/renderer_internal.h"
@@ -115,6 +116,12 @@ struct at_renderer3d {
     /* Billboards and sprites (renderer3d_sprites.c): a 1 x 1 quad */
     at_mesh             *quad;
 
+    /* Wireframe (renderer3d_wireframe.c): one-sided and double-sided     */
+    /* pipelines, NULL when the GPU can't draw edges                      */
+    at_pipeline         *wire_pipelines[2];
+    at_wireframe_mode    wireframe_mode;
+    at_color             wireframe_color;
+
     /* Shadows (renderer3d_shadows.c) */
     at_shadow_settings   shadows;
     at_pipeline         *shadow_pipeline;
@@ -175,6 +182,22 @@ void at_r3d_add_mesh(at_renderer3d *renderer3d, const at_mesh *mesh, at_mat4 mod
 
 bool at_r3d_create_sprites(at_renderer3d *renderer3d);
 void at_r3d_destroy_sprites(at_renderer3d *renderer3d);
+
+/* ------------------------------------------------------------------------ */
+/* Wireframe (renderer3d_wireframe.c)                                        */
+/* ------------------------------------------------------------------------ */
+
+/* Without GPU support, creates nothing and still succeeds */
+bool at_r3d_create_wireframe(at_renderer3d *renderer3d);
+void at_r3d_destroy_wireframe(at_renderer3d *renderer3d);
+
+/* True if the item is drawn only as its edges (not filled) */
+bool at_r3d_wire_only(const at_renderer3d *renderer3d, const at_draw_item3d *item);
+
+/* After the pass's meshes: the edges of every item drawn as edges only  */
+/* (in its base color), and, with AT_WIREFRAME_OVERLAY, of every other   */
+/* one (in the overlay color). Binds its own pipelines.                  */
+void at_r3d_draw_wireframe(at_renderer3d *renderer3d);
 
 /* ------------------------------------------------------------------------ */
 /* Lights (renderer3d_lights.c)                                              */

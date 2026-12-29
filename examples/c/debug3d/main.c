@@ -7,6 +7,7 @@
  *   V:                         velocity arrows
  *   C:                         a second camera's view (its frustum)
  *   T:                         all lines on top of everything / depth tested
+ *   M:                         wireframe: off, over the meshes, edges only
  *   Right mouse button (hold): look around
  *   W A S D:                   move
  *   E / Q:                     up / down
@@ -15,7 +16,8 @@
  *   Esc:                       quit
  *
  * The crosshair casts a ray: where it meets the floor gets a marker, and
- * the object it hits is outlined in yellow on top of everything.
+ * the object it hits is outlined in yellow on top of everything. The last
+ * object's material has wireframe on: it is always drawn as edges.
  */
 
 #include <math.h>
@@ -26,6 +28,8 @@
 #define WINDOW_TITLE "Archtype - Debug Draw"
 
 #define OBJECT_COUNT 9
+
+static const char *k_wireframe_names[3] = { "off", "over the meshes", "edges only" };
 
 /* ------------------------------------------------------------------------ */
 /* Scene                                                                     */
@@ -133,6 +137,7 @@ typedef struct overlays {
     bool velocity;
     bool observer;
     bool on_top;
+    int  wireframe; /* at_wireframe_mode */
 } overlays;
 
 static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float height,
@@ -143,11 +148,13 @@ static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float
              "G: grid %s   A: axes %s   B: bounds %s\n"
              "V: velocity %s   C: second camera %s\n"
              "T: lines %s\n"
+             "M: wireframe %s\n"
              "Hold right mouse: look   WASD: move   R: reset   Esc: quit",
              (unsigned)fps, (unsigned)draw_calls, (unsigned)lines, show->grid ? "ON" : "OFF",
              show->axes ? "ON" : "OFF", show->bounds ? "ON" : "OFF",
              show->velocity ? "ON" : "OFF", show->observer ? "ON" : "OFF",
-             show->on_top ? "on top of everything" : "depth tested");
+             show->on_top ? "on top of everything" : "depth tested",
+             k_wireframe_names[show->wireframe]);
 
     const float scale   = 2.0f;
     const float margin  = 8.0f;
@@ -218,7 +225,7 @@ int main(void) {
         at_fly_camera fly    = at_fly_camera_make();
         reset_camera(&camera, &fly);
 
-        overlays    show       = { true, true, true, true, true, false };
+        overlays    show       = { true, true, true, true, true, false, AT_WIREFRAME_OFF };
         float       time       = 0.0f;
         at_camera2d hud_camera = at_camera2d_make();
         double      last_time  = at_platform_get_time();
@@ -273,6 +280,11 @@ int main(void) {
             if (at_window_was_key_pressed(window, AT_KEY_T)) {
                 show.on_top = !show.on_top;
             }
+            if (at_window_was_key_pressed(window, AT_KEY_M)) {
+                show.wireframe = (show.wireframe + 1) % 3;
+            }
+            at_renderer3d_set_wireframe(r3d, (at_wireframe_mode)show.wireframe,
+                                        at_color_rgba(0.05f, 0.05f, 0.05f, 0.85f));
             at_fly_camera_update(&fly, &camera, window, dt);
             update_objects(time);
 
@@ -297,6 +309,7 @@ int main(void) {
             for (int i = 0; i < OBJECT_COUNT; ++i) {
                 at_material m = at_material_make();
                 m.base_color  = at_color_hex(s_objects[i].color);
+                m.wireframe   = i == OBJECT_COUNT - 1; /* Always edges */
                 at_renderer3d_draw_mesh_ex(r3d, s_objects[i].sphere ? sphere : cube,
                                            object_matrix(&s_objects[i]), &m);
             }

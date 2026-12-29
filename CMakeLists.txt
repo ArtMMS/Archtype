@@ -170,6 +170,7 @@ add_library(archtype
     src/renderer/renderer3d_shadows.c
     src/renderer/renderer3d_sky.c
     src/renderer/renderer3d_sprites.c
+    src/renderer/renderer3d_wireframe.c
     src/renderer/shader.c
     src/renderer/texture.c
     src/renderer/texture_atlas.c
@@ -200,6 +201,8 @@ archtype_embed_shaders(archtype
     src/renderer/shaders/postprocess.frag
     src/renderer/shaders/debug.vert
     src/renderer/shaders/debug.frag
+    src/renderer/shaders/wireframe.vert
+    src/renderer/shaders/wireframe.frag
 )
 
 target_include_directories(archtype
