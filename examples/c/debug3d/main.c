@@ -8,6 +8,7 @@
  *   C:                         a second camera's view (its frustum)
  *   T:                         all lines on top of everything / depth tested
  *   M:                         wireframe: off, over the meshes, edges only
+ *   H:                         stats panel: full, compact, off
  *   Right mouse button (hold): look around
  *   W A S D:                   move
  *   E / Q:                     up / down
@@ -138,6 +139,7 @@ typedef struct overlays {
     bool observer;
     bool on_top;
     int  wireframe; /* at_wireframe_mode */
+    int  stats;     /* 0 full panel, 1 compact, 2 off */
 } overlays;
 
 static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float height,
@@ -148,7 +150,7 @@ static void draw_hud(at_renderer2d *r2d, const at_font *font, float width, float
              "G: grid %s   A: axes %s   B: bounds %s\n"
              "V: velocity %s   C: second camera %s\n"
              "T: lines %s\n"
-             "M: wireframe %s\n"
+             "M: wireframe %s   H: stats panel\n"
              "Hold right mouse: look   WASD: move   R: reset   Esc: quit",
              (unsigned)fps, (unsigned)draw_calls, (unsigned)lines, show->grid ? "ON" : "OFF",
              show->axes ? "ON" : "OFF", show->bounds ? "ON" : "OFF",
@@ -225,13 +227,10 @@ int main(void) {
         at_fly_camera fly    = at_fly_camera_make();
         reset_camera(&camera, &fly);
 
-        overlays    show       = { true, true, true, true, true, false, AT_WIREFRAME_OFF };
+        overlays    show       = { true, true, true, true, true, false, AT_WIREFRAME_OFF, 0 };
         float       time       = 0.0f;
         at_camera2d hud_camera = at_camera2d_make();
         double      last_time  = at_platform_get_time();
-        double      fps_timer  = 0.0;
-        uint32_t    frames     = 0;
-        uint32_t    fps        = 0;
 
         while (!at_window_should_close(window)) {
             at_platform_poll_events();
@@ -247,13 +246,8 @@ int main(void) {
             last_time  = now;
             time      += dt;
 
-            fps_timer += dt;
-            frames++;
-            if (fps_timer >= 1.0) {
-                fps       = frames;
-                frames    = 0;
-                fps_timer = 0.0;
-            }
+            /* Frames per second over the last second, measured by the renderer */
+            uint32_t fps = (uint32_t)(at_renderer_get_stats(renderer)->fps + 0.5f);
 
             /* Input */
             if (at_window_was_key_pressed(window, AT_KEY_ESCAPE)) {
@@ -279,6 +273,9 @@ int main(void) {
             }
             if (at_window_was_key_pressed(window, AT_KEY_T)) {
                 show.on_top = !show.on_top;
+            }
+            if (at_window_was_key_pressed(window, AT_KEY_H)) {
+                show.stats = (show.stats + 1) % 3;
             }
             if (at_window_was_key_pressed(window, AT_KEY_M)) {
                 show.wireframe = (show.wireframe + 1) % 3;
@@ -386,6 +383,12 @@ int main(void) {
             at_renderer2d_begin(r2d, &hud_camera);
             draw_hud(r2d, font, (float)width, (float)height, &show, lines,
                      at_renderer_get_stats(renderer)->draw_calls, fps);
+            if (show.stats < 2) {
+                /* The engine's panel: everything, or just the numbers */
+                uint32_t flags = show.stats == 0 ? AT_STATS_ALL
+                                                 : (AT_STATS_FPS | AT_STATS_DRAW_CALLS);
+                at_stats_overlay_draw(r2d, font, renderer, AT_STATS_TOP_RIGHT, flags);
+            }
             at_renderer2d_end(r2d);
 
             at_renderer_end_frame(renderer);

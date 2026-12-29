@@ -3,6 +3,7 @@
 /* every stretch of drawing into one image.                                */
 
 #include "archtype/renderer/render_pass.h"
+#include "archtype/platform/platform.h"
 #include "renderer/renderer_internal.h"
 
 #include <stdio.h>
@@ -131,10 +132,64 @@ void at_renderer_count_draw(at_renderer *renderer) {
     }
 }
 
+/* Adds the time since the last frame started, and fills the frame's times */
+/* from the last second of them                                            */
+static void measure_frame(at_renderer *renderer) {
+    double now     = at_platform_get_time();
+    double elapsed = renderer->frame_start > 0.0 ? now - renderer->frame_start : 0.0;
+    renderer->frame_start = now;
+
+    /* The first frame has nothing to measure; a long pause (a minimized */
+    /* window, a breakpoint) would hide the real frame times             */
+    if (elapsed > 0.0 && elapsed < 1.0) {
+        renderer->frame_times[renderer->frame_time_next] = (float)(elapsed * 1000.0);
+        renderer->frame_time_next = (renderer->frame_time_next + 1) % AT_RENDERER_FRAME_HISTORY;
+        if (renderer->frame_time_count < AT_RENDERER_FRAME_HISTORY) {
+            renderer->frame_time_count++;
+        }
+        renderer->stats.frame_ms = (float)(elapsed * 1000.0);
+    }
+
+    /* From the newest back, until a second is covered */
+    float    total = 0.0f;
+    float    worst = 0.0f;
+    uint32_t count = 0;
+    while (count < renderer->frame_time_count && total < 1000.0f) {
+        uint32_t index = (renderer->frame_time_next + AT_RENDERER_FRAME_HISTORY - 1 - count) %
+                         AT_RENDERER_FRAME_HISTORY;
+        float    ms    = renderer->frame_times[index];
+        total += ms;
+        worst  = ms > worst ? ms : worst;
+        count++;
+    }
+    if (count > 0 && total > 0.0f) {
+        renderer->stats.average_ms = total / (float)count;
+        renderer->stats.worst_ms   = worst;
+        renderer->stats.fps        = (float)count * 1000.0f / total;
+    }
+}
+
 void at_renderer_reset_stats(at_renderer *renderer) {
     memset(&renderer->stats, 0, sizeof(renderer->stats));
     renderer->stat_index = -1;
     renderer->label_open = false;
+    measure_frame(renderer);
+}
+
+uint32_t at_renderer_get_frame_times(const at_renderer *renderer, float *ms,
+                                     uint32_t max_count) {
+    if (!renderer || !ms) {
+        return 0;
+    }
+    uint32_t count = renderer->frame_time_count < max_count ? renderer->frame_time_count
+                                                            : max_count;
+    /* The newest count of them, oldest first */
+    for (uint32_t i = 0; i < count; ++i) {
+        uint32_t index = (renderer->frame_time_next + AT_RENDERER_FRAME_HISTORY - count + i) %
+                         AT_RENDERER_FRAME_HISTORY;
+        ms[i] = renderer->frame_times[index];
+    }
+    return count;
 }
 
 void at_renderer_finish_stats(at_renderer *renderer) {

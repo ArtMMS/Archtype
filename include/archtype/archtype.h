@@ -40,6 +40,7 @@
 #include "archtype/renderer/render_pass.h"
 #include "archtype/renderer/postprocess.h"
 #include "archtype/renderer/debug_draw.h"
+#include "archtype/renderer/stats_overlay.h"
 #include "archtype/renderer/shader.h"
 #include "archtype/renderer/pipeline.h"
 

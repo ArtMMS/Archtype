@@ -64,6 +64,12 @@ struct at_renderer {
     int32_t            stat_index;
     bool               label_open; /* A debug label is open (validation on) */
 
+    /* Frame times (render_pass.c): a ring of the last ones, in ms */
+    double             frame_start;  /* at_platform_get_time of the last frame */
+    float              frame_times[AT_RENDERER_FRAME_HISTORY];
+    uint32_t           frame_time_count;
+    uint32_t           frame_time_next;
+
     /* Resources by set and binding, and which sets changed since the */
     /* last draw (their descriptor sets must be rebuilt)              */
     at_buffer         *bound_buffers[AT_MAX_DESCRIPTOR_SETS][AT_MAX_BINDINGS];
@@ -181,7 +187,8 @@ void at_renderer_close_stat(at_renderer *renderer);
 /* Counts a draw call in the frame and the current entry */
 void at_renderer_count_draw(at_renderer *renderer);
 
-/* At begin_frame and end_frame */
+/* At begin_frame and end_frame. reset_stats also measures how long the */
+/* last frame took.                                                     */
 void at_renderer_reset_stats(at_renderer *renderer);
 void at_renderer_finish_stats(at_renderer *renderer);
 

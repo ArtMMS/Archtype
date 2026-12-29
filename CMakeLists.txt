@@ -172,6 +172,7 @@ add_library(archtype
     src/renderer/renderer3d_sprites.c
     src/renderer/renderer3d_wireframe.c
     src/renderer/shader.c
+    src/renderer/stats_overlay.c
     src/renderer/texture.c
     src/renderer/texture_atlas.c
     src/renderer/vulkan/vk_allocator.c

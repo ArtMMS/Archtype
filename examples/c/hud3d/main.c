@@ -394,9 +394,6 @@ int main(void) {
         bool     paused    = false;
         float    time      = 0.0f;
         double   last_time = at_platform_get_time();
-        double   fps_timer = 0.0;
-        uint32_t frames    = 0;
-        uint32_t fps       = 0;
 
         while (!at_window_should_close(window)) {
             at_platform_poll_events();
@@ -411,13 +408,8 @@ int main(void) {
             float  dt  = (float)(now - last_time);
             last_time  = now;
 
-            fps_timer += dt;
-            frames++;
-            if (fps_timer >= 1.0) {
-                fps       = frames;
-                frames    = 0;
-                fps_timer = 0.0;
-            }
+            /* Frames per second over the last second, measured by the renderer */
+            uint32_t fps = (uint32_t)(at_renderer_get_stats(renderer)->fps + 0.5f);
 
             /* Input */
             if (at_window_was_key_pressed(window, AT_KEY_ESCAPE)) {

@@ -44,7 +44,8 @@ AT_EXTERN_C_BEGIN
  * always clears it.
  *
  * at_renderer_get_stats lists the passes of the last frame, including the
- * shadow map and the parts of the frame drawn outside any pass. With
+ * shadow map and the parts of the frame drawn outside any pass, and how
+ * long frames take (see stats_overlay.h to show them on screen). With
  * validation on, each pass is also labeled with its name for graphics
  * debuggers such as RenderDoc.
  */
@@ -101,10 +102,25 @@ typedef struct at_renderer_stats {
     uint32_t      draw_calls; /* The whole frame */
     uint32_t      pass_count;
     at_pass_stats passes[AT_RENDERER_MAX_PASS_STATS];
+
+    /* Time, from the start of one frame to the start of the next (so it */
+    /* includes waiting for vsync: with vsync on, about 16.7 ms at 60 Hz) */
+    float         frame_ms;   /* This frame                               */
+    float         average_ms; /* Average over the last second             */
+    float         worst_ms;   /* Slowest frame of the last second         */
+    float         fps;        /* Frames in the last second                */
 } at_renderer_stats;
 
 /* What the last finished frame did (all zero before the first one). */
 AT_API const at_renderer_stats *at_renderer_get_stats(const at_renderer *renderer);
+
+#define AT_RENDERER_FRAME_HISTORY 240 /* Frame times kept */
+
+/* Copies the times of the last frames (milliseconds, as frame_ms), oldest */
+/* first, up to max_count. Returns how many were copied. Pauses longer     */
+/* than a second (a minimized window) are left out.                        */
+AT_API uint32_t at_renderer_get_frame_times(const at_renderer *renderer, float *ms,
+                                            uint32_t max_count);
 
 AT_EXTERN_C_END
 
