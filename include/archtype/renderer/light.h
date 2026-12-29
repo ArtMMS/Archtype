@@ -20,13 +20,17 @@ AT_EXTERN_C_BEGIN
  * itself and fade with the square of the distance (intensity /
  * (distance^2 + 1)), reaching zero smoothly at their range: nothing past
  * the range is lit, which also keeps far lights cheap.
+ *
+ * Shadows: when the 3D renderer's shadows are on (at_renderer3d_set_shadows),
+ * the first directional light of a pass with cast_shadows casts them.
  */
 
 /* Light from far away, the same everywhere: the sun or the moon. */
 typedef struct at_directional_light {
-    at_vec3  direction; /* Where the light travels, e.g. (0, -1, 0) straight down */
+    at_vec3  direction;    /* Where the light travels, e.g. (0, -1, 0) straight down */
     at_color color;
-    float    intensity; /* 1 = a full sun                                          */
+    float    intensity;    /* 1 = a full sun                                          */
+    bool     cast_shadows; /* See above (default true)                                */
 } at_directional_light;
 
 /* Light from a point, in every direction: a lamp, a torch, a spark. */
@@ -52,9 +56,10 @@ typedef struct at_spot_light {
 static inline at_directional_light at_directional_light_make(at_vec3 direction, at_color color,
                                                              float intensity) {
     at_directional_light light;
-    light.direction = direction;
-    light.color     = color;
-    light.intensity = intensity;
+    light.direction    = direction;
+    light.color        = color;
+    light.intensity    = intensity;
+    light.cast_shadows = true;
     return light;
 }
 

@@ -197,17 +197,15 @@ static bool create_set_layout(VkDevice device, at_pipeline *pipeline, uint32_t s
     return true;
 }
 
-/* ------------------------------------------------------------------------ */
-/* Public functions                                                          */
-/* ------------------------------------------------------------------------ */
+/* What a pipeline draws into */
+typedef struct pipeline_target {
+    bool     has_color;    /* The swapchain's color format                   */
+    VkFormat depth_format;
+    bool     depth_bias;   /* Dynamic depth bias (vkCmdSetDepthBias)         */
+} pipeline_target;
 
-at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *desc) {
-    if (!renderer || !desc || !desc->vertex_shader || !desc->fragment_shader) {
-        fprintf(stderr, "[archtype] Invalid pipeline description "
-                        "(vertex and fragment shaders are required)\n");
-        return NULL;
-    }
-
+static at_pipeline *create_pipeline(at_renderer *renderer, const at_pipeline_desc *desc,
+                                    const pipeline_target *target) {
     const at_vertex_layout *layout = &desc->vertex_layout;
     if (layout->attribute_count > AT_MAX_VERTEX_ATTRIBUTES ||
         (layout->attribute_count > 0 && layout->stride == 0)) {
@@ -277,17 +275,21 @@ at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *d
         return NULL;
     }
 
-    /* Shader stages */
+    /* Shader stages (depth-only pipelines may have no fragment shader) */
     VkPipelineShaderStageCreateInfo stages[2];
+    uint32_t                        stage_count = 1;
     memset(stages, 0, sizeof(stages));
     stages[0].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
     stages[0].stage  = VK_SHADER_STAGE_VERTEX_BIT;
     stages[0].module = desc->vertex_shader->module;
     stages[0].pName  = "main";
-    stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-    stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
-    stages[1].module = desc->fragment_shader->module;
-    stages[1].pName  = "main";
+    if (desc->fragment_shader) {
+        stages[1].sType  = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[1].stage  = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[1].module = desc->fragment_shader->module;
+        stages[1].pName  = "main";
+        stage_count      = 2;
+    }
 
     /* Vertex input: how to read the vertex buffer (binding 0).     */
     /* With no attributes, the shader builds its vertices itself.   */
@@ -336,6 +338,10 @@ at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *d
     rasterization.frontFace   = to_vk_front_face(desc->front_face);
     rasterization.lineWidth   = 1.0f;
 
+    /* Pushes depth values a little further away (shadow maps), by an */
+    /* amount set while drawing                                       */
+    rasterization.depthBiasEnable = target->depth_bias ? VK_TRUE : VK_FALSE;
+
     VkPipelineMultisampleStateCreateInfo multisample;
     memset(&multisample, 0, sizeof(multisample));
     multisample.sType                = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
@@ -354,16 +360,19 @@ at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *d
 
     VkPipelineColorBlendStateCreateInfo color_blend;
     memset(&color_blend, 0, sizeof(color_blend));
-    color_blend.sType           = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    color_blend.attachmentCount = 1;
-    color_blend.pAttachments    = &blend_attachment;
+    color_blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    if (target->has_color) {
+        color_blend.attachmentCount = 1;
+        color_blend.pAttachments    = &blend_attachment;
+    }
 
-    VkDynamicState dynamic_states[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
+    VkDynamicState dynamic_states[] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+                                        VK_DYNAMIC_STATE_DEPTH_BIAS };
 
     VkPipelineDynamicStateCreateInfo dynamic_state;
     memset(&dynamic_state, 0, sizeof(dynamic_state));
     dynamic_state.sType             = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic_state.dynamicStateCount = 2;
+    dynamic_state.dynamicStateCount = target->depth_bias ? 3 : 2;
     dynamic_state.pDynamicStates    = dynamic_states;
 
     /* Dynamic rendering: instead of a render pass, the pipeline just */
@@ -374,16 +383,18 @@ at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *d
 
     VkPipelineRenderingCreateInfo rendering_info;
     memset(&rendering_info, 0, sizeof(rendering_info));
-    rendering_info.sType                   = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    rendering_info.colorAttachmentCount    = 1;
-    rendering_info.pColorAttachmentFormats = &color_format;
-    rendering_info.depthAttachmentFormat   = renderer->depth_format;
+    rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+    if (target->has_color) {
+        rendering_info.colorAttachmentCount    = 1;
+        rendering_info.pColorAttachmentFormats = &color_format;
+    }
+    rendering_info.depthAttachmentFormat = target->depth_format;
 
     VkGraphicsPipelineCreateInfo pipeline_info;
     memset(&pipeline_info, 0, sizeof(pipeline_info));
     pipeline_info.sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     pipeline_info.pNext               = &rendering_info;
-    pipeline_info.stageCount          = 2;
+    pipeline_info.stageCount          = stage_count;
     pipeline_info.pStages             = stages;
     pipeline_info.pVertexInputState   = &vertex_input;
     pipeline_info.pInputAssemblyState = &input_assembly;
@@ -406,6 +417,40 @@ at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *d
     }
 
     return pipeline;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Public functions                                                          */
+/* ------------------------------------------------------------------------ */
+
+at_pipeline *at_pipeline_create(at_renderer *renderer, const at_pipeline_desc *desc) {
+    if (!renderer || !desc || !desc->vertex_shader || !desc->fragment_shader) {
+        fprintf(stderr, "[archtype] Invalid pipeline description "
+                        "(vertex and fragment shaders are required)\n");
+        return NULL;
+    }
+
+    /* Into the screen: its color format and the depth buffer */
+    pipeline_target target;
+    target.has_color    = true;
+    target.depth_format = renderer->depth_format;
+    target.depth_bias   = false;
+    return create_pipeline(renderer, desc, &target);
+}
+
+at_pipeline *at_pipeline_create_depth_only(at_renderer *renderer, const at_pipeline_desc *desc,
+                                           VkFormat depth_format) {
+    if (!renderer || !desc || !desc->vertex_shader || depth_format == VK_FORMAT_UNDEFINED) {
+        fprintf(stderr, "[archtype] Invalid depth-only pipeline description "
+                        "(a vertex shader and a depth format are required)\n");
+        return NULL;
+    }
+
+    pipeline_target target;
+    target.has_color    = false;
+    target.depth_format = depth_format;
+    target.depth_bias   = true;
+    return create_pipeline(renderer, desc, &target);
 }
 
 void at_pipeline_destroy(at_renderer *renderer, at_pipeline *pipeline) {

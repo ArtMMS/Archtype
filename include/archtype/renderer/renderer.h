@@ -37,7 +37,8 @@ AT_API void at_renderer_get_size(const at_renderer *renderer, uint32_t *width, u
 AT_API void at_renderer_set_clear_color(at_renderer *renderer,
                                         float r, float g, float b, float a);
 
-/* Starts a frame and clears the screen.                                  */
+/* Starts a frame. The screen is cleared to the clear color before the   */
+/* first draw (or at end_frame, if nothing was drawn).                    */
 /* Returns false when the frame must be skipped: in that case, do not     */
 /* draw and do not call at_renderer_end_frame.                            */
 AT_API bool at_renderer_begin_frame(at_renderer *renderer);

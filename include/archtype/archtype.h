@@ -29,6 +29,7 @@
 #include "archtype/renderer/mesh_utils.h"
 #include "archtype/renderer/material.h"
 #include "archtype/renderer/light.h"
+#include "archtype/renderer/shadows.h"
 #include "archtype/renderer/sky.h"
 #include "archtype/renderer/renderer3d.h"
 #include "archtype/renderer/model.h"

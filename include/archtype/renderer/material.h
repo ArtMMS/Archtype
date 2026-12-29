@@ -46,10 +46,12 @@ typedef struct at_material {
     bool        transparent;       /* Blend by alpha, drawn after opaque ones  */
     bool        double_sided;      /* Draw back faces too (thin surfaces)      */
     bool        unlit;             /* Ignore lights: color + emissive as is    */
+    bool        cast_shadows;      /* Cast shadows, when they are on (opaque   */
+                                   /* materials without alpha_cutoff only)     */
 } at_material;
 
 /* White, no textures, normal strength 1, no texture scaling, a soft */
-/* highlight, no emission, opaque, one-sided and lit.                */
+/* highlight, no emission, opaque, one-sided, lit, casting shadows.  */
 static inline at_material at_material_make(void) {
     at_material material;
     material.base_color        = at_color_white();
@@ -66,6 +68,7 @@ static inline at_material at_material_make(void) {
     material.transparent       = false;
     material.double_sided      = false;
     material.unlit             = false;
+    material.cast_shadows      = true;
     return material;
 }
 

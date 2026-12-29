@@ -74,4 +74,31 @@ VkImageAspectFlags at_vk_format_aspect(VkFormat format);
 /* then formats with stencil, then D16. VK_FORMAT_UNDEFINED if none.    */
 VkFormat at_vk_choose_depth_format(const at_vk_context *context);
 
+/* Depth format for images drawn into and then sampled by shaders (shadow */
+/* maps): D32_SFLOAT, else D16_UNORM; no stencil, so the whole image is    */
+/* one depth view. *linear_filter (may be NULL) says whether the GPU can   */
+/* filter it linearly. VK_FORMAT_UNDEFINED if none works.                  */
+VkFormat at_vk_choose_shadow_format(const at_vk_context *context, bool *linear_filter);
+
+/* Records a layout change of every mip level of image (aspect from its */
+/* format), ordering the work before and after it.                      */
+void at_vk_cmd_transition_image(VkCommandBuffer       command_buffer,
+                                const at_vk_image    *image,
+                                VkImageLayout         old_layout,
+                                VkImageLayout         new_layout,
+                                VkPipelineStageFlags2 src_stage,
+                                VkAccessFlags2        src_access,
+                                VkPipelineStageFlags2 dst_stage,
+                                VkAccessFlags2        dst_access);
+
+/* Changes the layout of every mip level right away (through the upload */
+/* command buffer), e.g. to make a new image readable by shaders before */
+/* anything was drawn into it. The old contents are kept only if        */
+/* old_layout is not UNDEFINED. Waits until it is done.                 */
+bool at_vk_image_set_layout(at_vk_image         *image,
+                            at_vk_upload        *upload,
+                            const at_vk_context *context,
+                            VkImageLayout        old_layout,
+                            VkImageLayout        new_layout);
+
 #endif /* ARCHTYPE_VK_IMAGE_H */

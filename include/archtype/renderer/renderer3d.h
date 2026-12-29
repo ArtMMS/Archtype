@@ -9,14 +9,16 @@
 #include "archtype/renderer/material.h"
 #include "archtype/renderer/mesh.h"
 #include "archtype/renderer/renderer.h"
+#include "archtype/renderer/shadows.h"
 #include "archtype/renderer/sky.h"
 
 AT_EXTERN_C_BEGIN
 
 /*
  * 3D renderer: draws meshes in world space, seen through an at_camera3d,
- * lit by directional, point and spot lights, in front of a sky, with the
- * engine's built-in shaders. Games don't write shaders or pipelines for it.
+ * lit by directional, point and spot lights, with shadows, in front of a
+ * sky, with the engine's built-in shaders. Games don't write shaders or
+ * pipelines for it.
  *
  * Nothing is drawn right away: meshes and lights are collected between
  * begin and end, and at_renderer3d_end draws them all.
@@ -54,6 +56,10 @@ AT_EXTERN_C_BEGIN
  * passes gets a default sun, so meshes are never left in the dark; after
  * that, a pass without lights only has the ambient light.
  *
+ * Shadows (at_renderer3d_set_shadows, see shadows.h): a setting, off by
+ * default. When on, the first directional light of each pass with
+ * cast_shadows casts them.
+ *
  * Sky (at_renderer3d_set_sky, see sky.h): a setting too. It doesn't light
  * anything by itself: add the lights and the ambient light that match it.
  * Only the first pass of a frame draws it.
@@ -61,14 +67,15 @@ AT_EXTERN_C_BEGIN
  * Normal maps (at_material.normal_texture) need the mesh's tangents: the
  * engine's meshes and loaded models have them. See material.h.
  *
- * Draw order: opaque meshes first, sorted to change pipelines and
- * textures as little as possible; they test and write the depth buffer,
- * so they hide each other correctly in any order. Then the sky, where no
- * opaque mesh was drawn. Then transparent meshes, from the farthest to the
- * nearest (by the position of each object's origin), so each one blends
- * over what is behind it. They test the depth buffer but don't write it.
- * Transparent objects that cross each other can still look wrong: sorting
- * is per object, not per pixel.
+ * Draw order: with shadows, the opaque meshes are first drawn from the
+ * light into the shadow map. Then opaque meshes, sorted to change
+ * pipelines and textures as little as possible; they test and write the
+ * depth buffer, so they hide each other correctly in any order. Then the
+ * sky, where no opaque mesh was drawn. Then transparent meshes, from the
+ * farthest to the nearest (by the position of each object's origin), so
+ * each one blends over what is behind it. They test the depth buffer but
+ * don't write it. Transparent objects that cross each other can still
+ * look wrong: sorting is per object, not per pixel.
  *
  * The 2D renderer doesn't test depth, so 2D drawn after at_renderer3d_end
  * goes on top, like a HUD.
@@ -102,10 +109,12 @@ typedef struct at_renderer3d at_renderer3d;
 /* Read it after at_renderer3d_end; it starts again at the first begin  */
 /* of the next frame.                                                   */
 typedef struct at_renderer3d_stats {
-    uint32_t draw_calls;  /* Meshes drawn (one draw call each)        */
-    uint32_t transparent; /* How many of them were transparent        */
+    uint32_t draw_calls;     /* Meshes drawn (one draw call each)          */
+    uint32_t transparent;    /* How many of them were transparent          */
     uint32_t triangles;
-    uint32_t lights;      /* Lights used, the default sun included    */
+    uint32_t lights;         /* Lights used, the default sun included      */
+    uint32_t shadow_casters; /* Meshes drawn into the shadow map (one more */
+                             /* draw call each)                            */
 } at_renderer3d_stats;
 
 /* Creates a 3D renderer. Returns NULL on failure. */
@@ -167,6 +176,15 @@ AT_API void at_renderer3d_set_sky(at_renderer3d *renderer3d, const at_sky *sky);
 
 /* The current sky (type AT_SKY_NONE if there is none). */
 AT_API at_sky at_renderer3d_get_sky(const at_renderer3d *renderer3d);
+
+/* Shadows (copied; see shadows.h). NULL turns them off, the default. A */
+/* new resolution takes effect at the next frame (and waits for the     */
+/* GPU once, to replace the shadow map).                                */
+AT_API void at_renderer3d_set_shadows(at_renderer3d *renderer3d,
+                                      const at_shadow_settings *settings);
+
+/* The current shadow settings (enabled is false when they are off). */
+AT_API at_shadow_settings at_renderer3d_get_shadows(const at_renderer3d *renderer3d);
 
 AT_EXTERN_C_END
 

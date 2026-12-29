@@ -168,3 +168,8 @@ if(SKYBOX3D_IMAGE_COUNT EQUAL 6)
     archtype_add_assets(skybox3d_c skies ${SKYBOX3D_IMAGES})
     target_compile_definitions(skybox3d_c PRIVATE HAS_SKY_IMAGES)
 endif()
+
+# 3D shadows: the sun moves across the sky and everything casts shadows
+# (shadow mapping with soft edges); F turns them on and off
+add_executable(shadows3d_c c/shadows3d/main.c)
+target_link_libraries(shadows3d_c PRIVATE Archtype::archtype)

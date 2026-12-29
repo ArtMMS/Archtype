@@ -139,11 +139,9 @@ void at_vk_frames_destroy(at_vk_frames *frames, const at_vk_context *context) {
 /* Frame flow                                                                */
 /* ------------------------------------------------------------------------ */
 
-bool at_vk_frame_begin(at_vk_frames           *frames,
-                       const at_vk_context    *context,
-                       const at_vk_swapchain  *swapchain,
-                       const at_vk_image      *depth_image,
-                       const float             clear_color[4]) {
+bool at_vk_frame_begin(at_vk_frames          *frames,
+                       const at_vk_context   *context,
+                       const at_vk_swapchain *swapchain) {
     at_vk_frame *frame = &frames->frames[frames->current];
 
     /* 1. Wait until the GPU is done with the last use of this frame slot */
@@ -183,54 +181,84 @@ bool at_vk_frame_begin(at_vk_frames           *frames,
         return false;
     }
 
-    VkImage image = swapchain->images[frames->image_index];
+    /* Draw commands (and passes into other images) are recorded next */
+    return true;
+}
 
-    /* 4. Make the image ready to be drawn into. The old contents don't   */
-    /*    matter (UNDEFINED) because the whole image is cleared next.     */
-    transition_image(command_buffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
-                     VK_IMAGE_LAYOUT_UNDEFINED,
-                     VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
-                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                     VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+void at_vk_frame_begin_screen(at_vk_frames          *frames,
+                              const at_vk_swapchain *swapchain,
+                              const at_vk_image     *depth_image,
+                              const float            clear_color[4],
+                              bool                   resume) {
+    VkCommandBuffer command_buffer = frames->frames[frames->current].command_buffer;
+    VkImage         image          = swapchain->images[frames->image_index];
 
-    /* The depth buffer too. It is shared by every frame in flight, so the */
-    /* barrier also waits for the previous frame's depth tests to finish   */
-    /* before this frame clears it.                                        */
-    transition_image(command_buffer, depth_image->handle,
-                     at_vk_format_aspect(depth_image->format),
-                     VK_IMAGE_LAYOUT_UNDEFINED,
-                     VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                         VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
-                         VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
-                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    const VkPipelineStageFlags2 depth_stages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+                                             | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    const VkAccessFlags2        depth_access = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
+                                             | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+    const VkAccessFlags2        color_access = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT
+                                             | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
 
-    /* 5. Begin dynamic rendering: clears the image with clear_color and */
-    /*    the depth buffer to 1 (everything is in front of the far plane) */
+    if (!resume) {
+        /* Make the image ready to be drawn into. The old contents don't */
+        /* matter (UNDEFINED) because the whole image is cleared next.   */
+        transition_image(command_buffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
+                         VK_IMAGE_LAYOUT_UNDEFINED,
+                         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+
+        /* The depth buffer too. It is shared by every frame in flight, so */
+        /* the barrier also waits for the previous frame's depth tests to  */
+        /* finish before this frame clears it.                             */
+        transition_image(command_buffer, depth_image->handle,
+                         at_vk_format_aspect(depth_image->format),
+                         VK_IMAGE_LAYOUT_UNDEFINED,
+                         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                         depth_stages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                         depth_stages, depth_access);
+    } else {
+        /* Drawing goes on where it stopped: what was drawn before the  */
+        /* pause must be written before it is read and drawn over again */
+        transition_image(command_buffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
+                         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, color_access);
+        transition_image(command_buffer, depth_image->handle,
+                         at_vk_format_aspect(depth_image->format),
+                         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                         depth_stages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                         depth_stages, depth_access);
+    }
+
+    /* Begin dynamic rendering: the first time, clears the image with       */
+    /* clear_color and the depth buffer to 1 (everything is in front of the */
+    /* far plane); when resuming, keeps what is there                       */
     VkRenderingAttachmentInfo color_attachment;
     memset(&color_attachment, 0, sizeof(color_attachment));
     color_attachment.sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     color_attachment.imageView   = swapchain->image_views[frames->image_index];
     color_attachment.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    color_attachment.loadOp      = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    color_attachment.loadOp      = resume ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
     color_attachment.storeOp     = VK_ATTACHMENT_STORE_OP_STORE;
     color_attachment.clearValue.color.float32[0] = clear_color[0];
     color_attachment.clearValue.color.float32[1] = clear_color[1];
     color_attachment.clearValue.color.float32[2] = clear_color[2];
     color_attachment.clearValue.color.float32[3] = clear_color[3];
 
-    /* The depth values are only needed while drawing: not stored afterwards */
+    /* Depth is stored, in case drawing pauses and resumes in this frame */
     VkRenderingAttachmentInfo depth_attachment;
     memset(&depth_attachment, 0, sizeof(depth_attachment));
-    depth_attachment.sType                         = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
-    depth_attachment.imageView                     = depth_image->view;
-    depth_attachment.imageLayout                   = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    depth_attachment.loadOp                        = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depth_attachment.storeOp                       = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    depth_attachment.sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    depth_attachment.imageView   = depth_image->view;
+    depth_attachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    depth_attachment.loadOp      = resume ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depth_attachment.storeOp     = VK_ATTACHMENT_STORE_OP_STORE;
     depth_attachment.clearValue.depthStencil.depth = 1.0f;
 
     VkRenderingInfo rendering_info;
@@ -245,9 +273,10 @@ bool at_vk_frame_begin(at_vk_frames           *frames,
     rendering_info.pDepthAttachment     = &depth_attachment;
 
     vkCmdBeginRendering(command_buffer, &rendering_info);
+}
 
-    /* Draw commands will be recorded between begin and end frame */
-    return true;
+void at_vk_frame_pause_screen(at_vk_frames *frames) {
+    vkCmdEndRendering(frames->frames[frames->current].command_buffer);
 }
 
 void at_vk_frame_end(at_vk_frames          *frames,
@@ -258,7 +287,8 @@ void at_vk_frame_end(at_vk_frames          *frames,
     VkImage         image          = swapchain->images[frames->image_index];
     VkSemaphore     render_finished = swapchain->render_finished[frames->image_index];
 
-    /* 1. Finish rendering and make the image ready to be shown */
+    /* 1. Finish rendering (the screen is being drawn: see the header) and */
+    /*    make the image ready to be shown                                 */
     vkCmdEndRendering(command_buffer);
 
     transition_image(command_buffer, image, VK_IMAGE_ASPECT_COLOR_BIT,

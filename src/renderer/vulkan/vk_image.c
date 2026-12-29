@@ -70,6 +70,30 @@ VkFormat at_vk_choose_depth_format(const at_vk_context *context) {
     return VK_FORMAT_UNDEFINED;
 }
 
+VkFormat at_vk_choose_shadow_format(const at_vk_context *context, bool *linear_filter) {
+    /* Both are drawn into and sampled by every GPU, per the Vulkan spec, */
+    /* but check anyway                                                   */
+    const VkFormat candidates[] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM };
+    const VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT
+                                      | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); ++i) {
+        VkFormatProperties properties;
+        vkGetPhysicalDeviceFormatProperties(context->physical_device, candidates[i],
+                                            &properties);
+        if ((properties.optimalTilingFeatures & needed) == needed) {
+            if (linear_filter) {
+                *linear_filter = (properties.optimalTilingFeatures &
+                                  VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) != 0;
+            }
+            return candidates[i];
+        }
+    }
+
+    fprintf(stderr, "[archtype] The GPU supports no depth format that shaders can sample\n");
+    return VK_FORMAT_UNDEFINED;
+}
+
 uint32_t at_vk_mip_level_count(uint32_t width, uint32_t height) {
     uint32_t size   = width > height ? width : height;
     uint32_t levels = 1;
@@ -131,6 +155,59 @@ static void transition_levels(VkCommandBuffer       command_buffer,
     dependency.pImageMemoryBarriers    = &barrier;
 
     vkCmdPipelineBarrier2(command_buffer, &dependency);
+}
+
+void at_vk_cmd_transition_image(VkCommandBuffer       command_buffer,
+                                const at_vk_image    *image,
+                                VkImageLayout         old_layout,
+                                VkImageLayout         new_layout,
+                                VkPipelineStageFlags2 src_stage,
+                                VkAccessFlags2        src_access,
+                                VkPipelineStageFlags2 dst_stage,
+                                VkAccessFlags2        dst_access) {
+    VkImageMemoryBarrier2 barrier;
+    memset(&barrier, 0, sizeof(barrier));
+    barrier.sType                           = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+    barrier.srcStageMask                    = src_stage;
+    barrier.srcAccessMask                   = src_access;
+    barrier.dstStageMask                    = dst_stage;
+    barrier.dstAccessMask                   = dst_access;
+    barrier.oldLayout                       = old_layout;
+    barrier.newLayout                       = new_layout;
+    barrier.srcQueueFamilyIndex             = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex             = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image                           = image->handle;
+    barrier.subresourceRange.aspectMask     = at_vk_format_aspect(image->format);
+    barrier.subresourceRange.baseMipLevel   = 0;
+    barrier.subresourceRange.levelCount     = image->mip_levels > 0 ? image->mip_levels : 1;
+    barrier.subresourceRange.baseArrayLayer = 0;
+    barrier.subresourceRange.layerCount     = 1;
+
+    VkDependencyInfo dependency;
+    memset(&dependency, 0, sizeof(dependency));
+    dependency.sType                   = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.imageMemoryBarrierCount = 1;
+    dependency.pImageMemoryBarriers    = &barrier;
+
+    vkCmdPipelineBarrier2(command_buffer, &dependency);
+}
+
+bool at_vk_image_set_layout(at_vk_image         *image,
+                            at_vk_upload        *upload,
+                            const at_vk_context *context,
+                            VkImageLayout        old_layout,
+                            VkImageLayout        new_layout) {
+    VkCommandBuffer command_buffer = at_vk_upload_begin(upload, context);
+    if (command_buffer == VK_NULL_HANDLE) {
+        return false;
+    }
+
+    at_vk_cmd_transition_image(command_buffer, image, old_layout, new_layout,
+                               VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                               VK_ACCESS_2_MEMORY_WRITE_BIT,
+                               VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                               VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+    return at_vk_upload_submit(upload, context);
 }
 
 bool at_vk_image_create(at_vk_image         *image,

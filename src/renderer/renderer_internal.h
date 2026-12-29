@@ -32,6 +32,13 @@ struct at_renderer {
     at_pipeline       *bound_pipeline;
     bool               index_buffer_bound;
 
+    /* Where draws go. The screen (swapchain image) is started at the first */
+    /* draw of the frame, so other images can be drawn into before it; a    */
+    /* depth pass (e.g. a shadow map) pauses it while it lasts.             */
+    bool               screen_begun;     /* Started (and cleared) this frame   */
+    bool               screen_active;    /* Being drawn into right now         */
+    at_vk_image       *depth_pass_image; /* Target of the depth pass, or NULL  */
+
     /* Resources by set and binding, and which sets changed since the */
     /* last draw (their descriptor sets must be rebuilt)              */
     at_buffer         *bound_buffers[AT_MAX_DESCRIPTOR_SETS][AT_MAX_BINDINGS];
@@ -92,5 +99,30 @@ static inline VkCommandBuffer at_renderer_command_buffer(const at_renderer *rend
 static inline uint32_t at_renderer_frame_index(const at_renderer *renderer) {
     return renderer->frames.current;
 }
+
+/* ------------------------------------------------------------------------ */
+/* Depth passes (renderer.c): drawing into a depth image instead of the     */
+/* screen, e.g. a shadow map. Only between begin_frame and end_frame.       */
+/* ------------------------------------------------------------------------ */
+
+/* Starts drawing into target (a depth image the size it was created with, */
+/* with DEPTH_STENCIL_ATTACHMENT and SAMPLED usage), cleared to 1. Draws go */
+/* there until at_renderer_end_depth_pass; the screen is paused meanwhile,  */
+/* and goes on where it stopped at the next draw after it.                  */
+bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target);
+
+/* Finishes the depth pass and makes its image readable by shaders */
+/* (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL).                      */
+void at_renderer_end_depth_pass(at_renderer *renderer);
+
+/* ------------------------------------------------------------------------ */
+/* Pipelines (pipeline.c)                                                    */
+/* ------------------------------------------------------------------------ */
+
+/* A pipeline that only writes depth, for depth passes into images of     */
+/* depth_format: no color, and the fragment shader may be NULL. Its depth */
+/* bias is dynamic: set it with vkCmdSetDepthBias after binding it.       */
+at_pipeline *at_pipeline_create_depth_only(at_renderer *renderer, const at_pipeline_desc *desc,
+                                           VkFormat depth_format);
 
 #endif /* ARCHTYPE_RENDERER_INTERNAL_H */

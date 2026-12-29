@@ -59,11 +59,10 @@ static bool recreate_swapchain(at_renderer *renderer, uint32_t width, uint32_t h
     return true;
 }
 
-/* Viewport and scissor are dynamic: they cover the whole window every frame, */
-/* so pipelines don't need to be recreated when the window is resized.        */
-static void set_viewport_and_scissor(at_renderer *renderer) {
+/* Viewport and scissor are dynamic: they cover the whole image being drawn */
+/* into, so pipelines don't need to be recreated when the window is resized. */
+static void set_viewport_and_scissor(at_renderer *renderer, VkExtent2D extent) {
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
-    VkExtent2D      extent         = renderer->swapchain.extent;
 
     VkViewport viewport;
     viewport.x        = 0.0f;
@@ -113,6 +112,9 @@ static void mark_all_sets_dirty(at_renderer *renderer) {
 static void reset_frame_state(at_renderer *renderer) {
     renderer->bound_pipeline     = NULL;
     renderer->index_buffer_bound = false;
+    renderer->screen_begun       = false;
+    renderer->screen_active      = false;
+    renderer->depth_pass_image   = NULL;
     memset(renderer->bound_buffers, 0, sizeof(renderer->bound_buffers));
     memset(renderer->bound_textures, 0, sizeof(renderer->bound_textures));
     mark_all_sets_dirty(renderer);
@@ -214,11 +216,40 @@ static bool prepare_descriptors(at_renderer *renderer) {
     return true;
 }
 
+/* The clear color as the swapchain expects it */
+static void linear_clear_color(const at_renderer *renderer, float clear[4]) {
+    for (int i = 0; i < 3; ++i) {
+        clear[i] = is_srgb_format(renderer->swapchain.format)
+                 ? srgb_to_linear(renderer->clear_color[i])
+                 : renderer->clear_color[i];
+    }
+    clear[3] = renderer->clear_color[3]; /* Alpha is always linear */
+}
+
+/* Makes the screen the target of the next draws: starts it (clearing it) */
+/* the first time in the frame, or goes on after a depth pass paused it.  */
+/* Not during a depth pass: its draws go to its image.                    */
+static void ensure_screen(at_renderer *renderer) {
+    if (renderer->screen_active || renderer->depth_pass_image) {
+        return;
+    }
+
+    float clear[4];
+    linear_clear_color(renderer, clear);
+    at_vk_frame_begin_screen(&renderer->frames, &renderer->swapchain, &renderer->depth_image,
+                             clear, renderer->screen_begun);
+
+    renderer->screen_begun  = true;
+    renderer->screen_active = true;
+    set_viewport_and_scissor(renderer, renderer->swapchain.extent);
+}
+
 /* Shared checks for every draw call */
 static bool prepare_draw(at_renderer *renderer, const char *function) {
     if (!check_recording(renderer, function)) {
         return false;
     }
+    ensure_screen(renderer);
     if (!renderer->bound_pipeline) {
         fprintf(stderr, "[archtype] %s called without a bound pipeline\n", function);
         return false;
@@ -387,18 +418,10 @@ bool at_renderer_begin_frame(at_renderer *renderer) {
         }
     }
 
-    float clear[4];
-    for (int i = 0; i < 3; ++i) {
-        clear[i] = is_srgb_format(renderer->swapchain.format)
-                 ? srgb_to_linear(renderer->clear_color[i])
-                 : renderer->clear_color[i];
-    }
-    clear[3] = renderer->clear_color[3]; /* Alpha is always linear */
-
     /* If this fails because the swapchain went out of date, it is */
-    /* recreated at the start of the next frame.                   */
-    if (!at_vk_frame_begin(&renderer->frames, &renderer->context,
-                           &renderer->swapchain, &renderer->depth_image, clear)) {
+    /* recreated at the start of the next frame. The screen itself  */
+    /* is started (and cleared) at the first draw: see ensure_screen. */
+    if (!at_vk_frame_begin(&renderer->frames, &renderer->context, &renderer->swapchain)) {
         return false;
     }
 
@@ -409,7 +432,6 @@ bool at_renderer_begin_frame(at_renderer *renderer) {
     renderer->frame_number++;
     renderer->frame_started = true;
     reset_frame_state(renderer);
-    set_viewport_and_scissor(renderer);
     return true;
 }
 
@@ -419,9 +441,98 @@ void at_renderer_end_frame(at_renderer *renderer) {
         return;
     }
 
+    if (renderer->depth_pass_image) {
+        fprintf(stderr, "[archtype] A depth pass was still open at end_frame: closed\n");
+        at_renderer_end_depth_pass(renderer);
+    }
+
+    /* Nothing drawn this frame: the screen is still cleared */
+    ensure_screen(renderer);
+
     at_vk_frame_end(&renderer->frames, &renderer->context, &renderer->swapchain);
     renderer->frame_started = false;
     reset_frame_state(renderer);
+}
+
+/* ------------------------------------------------------------------------ */
+/* Depth passes (internal, see renderer_internal.h)                          */
+/* ------------------------------------------------------------------------ */
+
+bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target) {
+    if (!check_recording(renderer, "at_renderer_begin_depth_pass") || !target) {
+        return false;
+    }
+    if (renderer->depth_pass_image) {
+        fprintf(stderr, "[archtype] A depth pass is already open\n");
+        return false;
+    }
+
+    VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
+
+    /* Pause the screen; the next draw after the pass resumes it */
+    if (renderer->screen_active) {
+        at_vk_frame_pause_screen(&renderer->frames);
+        renderer->screen_active = false;
+    }
+
+    /* The old contents don't matter: the image is cleared. The barrier   */
+    /* also waits for shaders still reading it, from earlier in this      */
+    /* frame or from the frame before (it is shared by frames in flight). */
+    const VkPipelineStageFlags2 depth_stages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+                                             | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    at_vk_cmd_transition_image(command_buffer, target,
+                               VK_IMAGE_LAYOUT_UNDEFINED,
+                               VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                               VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | depth_stages,
+                               VK_ACCESS_2_SHADER_SAMPLED_READ_BIT |
+                                   VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                               depth_stages,
+                               VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+                                   VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+
+    VkRenderingAttachmentInfo depth_attachment;
+    memset(&depth_attachment, 0, sizeof(depth_attachment));
+    depth_attachment.sType                         = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+    depth_attachment.imageView                     = target->view;
+    depth_attachment.imageLayout                   = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    depth_attachment.loadOp                        = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depth_attachment.storeOp                       = VK_ATTACHMENT_STORE_OP_STORE;
+    depth_attachment.clearValue.depthStencil.depth = 1.0f;
+
+    VkRenderingInfo rendering_info;
+    memset(&rendering_info, 0, sizeof(rendering_info));
+    rendering_info.sType             = VK_STRUCTURE_TYPE_RENDERING_INFO;
+    rendering_info.renderArea.extent = target->extent;
+    rendering_info.layerCount        = 1;
+    rendering_info.pDepthAttachment  = &depth_attachment;
+
+    vkCmdBeginRendering(command_buffer, &rendering_info);
+
+    renderer->depth_pass_image = target;
+    set_viewport_and_scissor(renderer, target->extent);
+    return true;
+}
+
+void at_renderer_end_depth_pass(at_renderer *renderer) {
+    if (!renderer->frame_started || !renderer->depth_pass_image) {
+        fprintf(stderr, "[archtype] at_renderer_end_depth_pass called without a depth pass\n");
+        return;
+    }
+
+    VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
+    vkCmdEndRendering(command_buffer);
+
+    /* Everything written: shaders can read it now */
+    at_vk_cmd_transition_image(command_buffer, renderer->depth_pass_image,
+                               VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                               VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                               VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT |
+                                   VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                               VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                               VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                               VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+
+    renderer->depth_pass_image = NULL;
 }
 
 /* ------------------------------------------------------------------------ */
