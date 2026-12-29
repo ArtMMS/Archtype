@@ -211,6 +211,7 @@ bool at_render_target_resize(at_renderer *renderer, at_render_target *target, ui
         return true;
     }
     destroy_images(renderer, target);
+    target->depth_ready = false; /* A new depth buffer: nothing to keep yet */
     return create_images(renderer, target, width, height);
 }
 
@@ -256,8 +257,9 @@ void at_render_target_set_clear_color(at_render_target *target, float r, float g
 #define k_color_access (VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | \
                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT)
 
-/* Opens the target's rendering: clearing it, or keeping what is there */
-static void begin_rendering(at_renderer *renderer, at_render_target *target, bool clear) {
+/* Opens the target's rendering: clearing color and depth, or keeping them */
+static void begin_rendering(at_renderer *renderer, at_render_target *target, bool clear_color,
+                            bool clear_depth) {
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
 
     float linear[4];
@@ -268,7 +270,7 @@ static void begin_rendering(at_renderer *renderer, at_render_target *target, boo
     color.sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     color.imageView   = target->color->image.view;
     color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    color.loadOp      = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+    color.loadOp      = clear_color ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
     color.storeOp     = VK_ATTACHMENT_STORE_OP_STORE;
     memcpy(color.clearValue.color.float32, linear, sizeof(linear));
 
@@ -277,8 +279,8 @@ static void begin_rendering(at_renderer *renderer, at_render_target *target, boo
     depth.sType       = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     depth.imageView   = target->depth.view;
     depth.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    depth.loadOp      = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-    depth.storeOp     = VK_ATTACHMENT_STORE_OP_STORE; /* Kept across pauses */
+    depth.loadOp      = clear_depth ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
+    depth.storeOp     = VK_ATTACHMENT_STORE_OP_STORE; /* Kept across pauses and frames */
     depth.clearValue.depthStencil.depth = 1.0f;
 
     VkRenderingInfo info;
@@ -290,39 +292,26 @@ static void begin_rendering(at_renderer *renderer, at_render_target *target, boo
     info.pColorAttachments    = &color;
     info.pDepthAttachment     = &depth;
 
+    at_renderer_open_stat(renderer, renderer->target_pass_name, target->color->image.extent,
+                          false);
     vkCmdBeginRendering(command_buffer, &info);
     renderer->target_active = true;
     at_renderer_set_viewport(renderer, target->color->image.extent);
 }
 
-bool at_renderer_begin_target(at_renderer *renderer, at_render_target *target) {
-    if (!renderer || !target) {
-        return false;
-    }
-    if (!renderer->frame_started) {
-        fprintf(stderr, "[archtype] at_renderer_begin_target must be called between "
-                        "begin_frame and end_frame\n");
-        return false;
-    }
-    if (renderer->target) {
-        fprintf(stderr, "[archtype] A render target is already begun: end it first\n");
-        return false;
-    }
-    if (renderer->depth_pass_image) {
-        fprintf(stderr, "[archtype] at_renderer_begin_target called during a depth pass\n");
-        return false;
-    }
-
-    /* The screen goes on where it stopped after the target */
-    at_renderer_pause_destination(renderer);
-
+void at_render_target_start(at_renderer *renderer, at_render_target *target, bool keep) {
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
 
-    /* Old contents don't matter (both are cleared). The barriers also wait  */
-    /* for shaders still reading the texture, from earlier in the frame or  */
-    /* from the frame before, and for the last draws into its depth buffer. */
+    /* Cleared: the old contents don't matter (UNDEFINED). Kept: the color  */
+    /* comes from being read by shaders, and the depth buffer from its last */
+    /* pass (a new one has nothing to keep: it is cleared). The barriers    */
+    /* also wait for shaders still reading the texture, from earlier in the */
+    /* frame or from the frame before.                                      */
+    bool keep_depth = keep && target->depth_ready;
+
     at_vk_cmd_transition_image(command_buffer, &target->color->image,
-                               VK_IMAGE_LAYOUT_UNDEFINED,
+                               keep ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+                                    : VK_IMAGE_LAYOUT_UNDEFINED,
                                VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
                                    VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT |
@@ -331,15 +320,17 @@ bool at_renderer_begin_target(at_renderer *renderer, at_render_target *target) {
                                    VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                                k_color_access);
-    at_vk_cmd_transition_image(command_buffer, &target->depth, VK_IMAGE_LAYOUT_UNDEFINED,
+    at_vk_cmd_transition_image(command_buffer, &target->depth,
+                               keep_depth ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                                          : VK_IMAGE_LAYOUT_UNDEFINED,
                                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                                k_depth_stages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                                k_depth_stages, k_depth_access);
 
     renderer->target         = target;
     renderer->destination_id = ++renderer->destination_counter;
-    begin_rendering(renderer, target, true);
-    return true;
+    begin_rendering(renderer, target, !keep, !keep_depth);
+    target->depth_ready = true;
 }
 
 void at_render_target_resume(at_renderer *renderer, at_render_target *target) {
@@ -358,23 +349,15 @@ void at_render_target_resume(at_renderer *renderer, at_render_target *target) {
                                VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
                                k_depth_stages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                                k_depth_stages, k_depth_access);
-    begin_rendering(renderer, target, false);
+    begin_rendering(renderer, target, false, false);
 }
 
-void at_renderer_end_target(at_renderer *renderer) {
-    if (!renderer || !renderer->target) {
-        fprintf(stderr, "[archtype] at_renderer_end_target called without a begun target\n");
-        return;
-    }
-    if (renderer->depth_pass_image) {
-        fprintf(stderr, "[archtype] A depth pass was still open at end_target: closed\n");
-        at_renderer_end_depth_pass(renderer);
-    }
-
+void at_render_target_finish(at_renderer *renderer) {
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
     if (renderer->target_active) {
         vkCmdEndRendering(command_buffer);
         renderer->target_active = false;
+        at_renderer_close_stat(renderer);
     }
 
     /* Everything drawn: shaders can read it now */
@@ -389,4 +372,24 @@ void at_renderer_end_target(at_renderer *renderer) {
 
     renderer->target         = NULL;
     renderer->destination_id = renderer->screen_id;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Shortcuts: a pass into a target that clears it (render_pass.c)            */
+/* ------------------------------------------------------------------------ */
+
+bool at_renderer_begin_target(at_renderer *renderer, at_render_target *target) {
+    if (!renderer || !target) {
+        return false;
+    }
+    at_pass_desc desc = at_pass_desc_make("render target", target);
+    return at_renderer_begin_pass(renderer, &desc);
+}
+
+void at_renderer_end_target(at_renderer *renderer) {
+    if (!renderer || !renderer->target) {
+        fprintf(stderr, "[archtype] at_renderer_end_target called without a begun target\n");
+        return;
+    }
+    at_renderer_end_pass(renderer);
 }

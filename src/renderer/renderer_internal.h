@@ -7,6 +7,7 @@
 #include "archtype/renderer/renderer.h"
 #include "archtype/renderer/buffer.h"
 #include "archtype/renderer/pipeline.h"
+#include "archtype/renderer/render_pass.h"
 #include "archtype/renderer/render_target.h"
 #include "archtype/renderer/texture.h"
 
@@ -49,6 +50,19 @@ struct at_renderer {
     uint64_t           destination_id;
     uint64_t           screen_id;
     uint64_t           destination_counter;
+
+    /* Passes (render_pass.c). Outside passes, draws go to the screen. */
+    bool               pass_open;
+    char               screen_pass_name[AT_PASS_NAME_MAX]; /* "screen" outside   */
+                                                           /* passes             */
+    char               target_pass_name[AT_PASS_NAME_MAX];
+
+    /* Stats of the frame being recorded and of the last one, and the entry */
+    /* that draws are counted in (-1: none yet)                             */
+    at_renderer_stats  stats;
+    at_renderer_stats  last_stats;
+    int32_t            stat_index;
+    bool               label_open; /* A debug label is open (validation on) */
 
     /* Resources by set and binding, and which sets changed since the */
     /* last draw (their descriptor sets must be rebuilt)              */
@@ -106,6 +120,8 @@ struct at_render_target {
     at_vk_image  depth;       /* Same format as the screen's depth buffer       */
     float        clear_color[4]; /* sRGB, as given by the user                  */
     at_texture_options options;  /* For the sampler, when resized               */
+    bool         depth_ready;    /* The depth buffer was drawn into (it has a   */
+                                 /* layout to keep): false until the first pass */
 };
 
 /* Command buffer being recorded for the current frame. */
@@ -131,12 +147,43 @@ static inline VkExtent2D at_renderer_current_extent(const at_renderer *renderer)
 /* Viewport and scissor covering an image of this size */
 void at_renderer_set_viewport(at_renderer *renderer, VkExtent2D extent);
 
+/* Starts drawing into the screen now: clearing it, or going on where it  */
+/* stopped (always clearing the first time in a frame)                    */
+void at_renderer_begin_screen(at_renderer *renderer, bool clear);
+
 /* Stops the rendering into the screen or the render target for now (they  */
 /* go on where they stopped at the next draw), e.g. to draw a shadow map.  */
 void at_renderer_pause_destination(at_renderer *renderer);
 
+/* Starts drawing into target: clearing it, or keeping its last picture */
+/* (and depth buffer, once it has one). Sets it as the current target.  */
+void at_render_target_start(at_renderer *renderer, at_render_target *target, bool keep);
+
 /* Goes on drawing into the current render target after a pause */
 void at_render_target_resume(at_renderer *renderer, at_render_target *target);
+
+/* Ends drawing into the current render target, leaves its texture ready */
+/* for shaders and sends draws back to the screen                        */
+void at_render_target_finish(at_renderer *renderer);
+
+/* ------------------------------------------------------------------------ */
+/* Stats and debug labels (render_pass.c)                                    */
+/* ------------------------------------------------------------------------ */
+
+/* A new stretch of drawing into one image: a stats entry, and a debug  */
+/* label around it (opened before its rendering begins)                 */
+void at_renderer_open_stat(at_renderer *renderer, const char *name, VkExtent2D extent,
+                           bool depth_only);
+
+/* Closes the debug label (after its rendering ended) */
+void at_renderer_close_stat(at_renderer *renderer);
+
+/* Counts a draw call in the frame and the current entry */
+void at_renderer_count_draw(at_renderer *renderer);
+
+/* At begin_frame and end_frame */
+void at_renderer_reset_stats(at_renderer *renderer);
+void at_renderer_finish_stats(at_renderer *renderer);
 
 /* clear_color as the target's images expect it (linear when sRGB) */
 void at_renderer_linear_color(const at_renderer *renderer, const float srgb[4],
@@ -149,9 +196,11 @@ void at_renderer_linear_color(const at_renderer *renderer, const float srgb[4],
 
 /* Starts drawing into target (a depth image the size it was created with, */
 /* with DEPTH_STENCIL_ATTACHMENT and SAMPLED usage), cleared to 1. Draws go */
-/* there until at_renderer_end_depth_pass; the screen is paused meanwhile,  */
-/* and goes on where it stopped at the next draw after it.                  */
-bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target);
+/* there until at_renderer_end_depth_pass; the screen or render target is   */
+/* paused meanwhile, and goes on where it stopped at the next draw after    */
+/* it. name shows in the stats and debuggers.                               */
+bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target,
+                                  const char *name);
 
 /* Finishes the depth pass and makes its image readable by shaders */
 /* (VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL).                      */

@@ -203,12 +203,16 @@ void at_vk_frame_begin_screen(at_vk_frames          *frames,
     if (!resume) {
         /* Make the image ready to be drawn into. The old contents don't */
         /* matter (UNDEFINED) because the whole image is cleared next.   */
+        /* It may be cleared again in the middle of the frame (a pass    */
+        /* that clears the screen): wait for what was drawn before.      */
         transition_image(command_buffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
                          VK_IMAGE_LAYOUT_UNDEFINED,
                          VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, 0,
                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT |
+                             VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
 
         /* The depth buffer too. It is shared by every frame in flight, so */
         /* the barrier also waits for the previous frame's depth tests to  */
@@ -287,10 +291,8 @@ void at_vk_frame_end(at_vk_frames          *frames,
     VkImage         image          = swapchain->images[frames->image_index];
     VkSemaphore     render_finished = swapchain->render_finished[frames->image_index];
 
-    /* 1. Finish rendering (the screen is being drawn: see the header) and */
-    /*    make the image ready to be shown                                 */
-    vkCmdEndRendering(command_buffer);
-
+    /* 1. Make the image ready to be shown (rendering into it was already */
+    /*    ended: see the header)                                          */
     transition_image(command_buffer, image, VK_IMAGE_ASPECT_COLOR_BIT,
                      VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                      VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,

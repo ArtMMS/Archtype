@@ -116,6 +116,8 @@ static void reset_frame_state(at_renderer *renderer) {
     renderer->screen_active      = false;
     renderer->target             = NULL;
     renderer->target_active      = false;
+    renderer->pass_open          = false;
+    snprintf(renderer->screen_pass_name, sizeof(renderer->screen_pass_name), "screen");
     renderer->depth_pass_image   = NULL;
     memset(renderer->bound_buffers, 0, sizeof(renderer->bound_buffers));
     memset(renderer->bound_textures, 0, sizeof(renderer->bound_textures));
@@ -227,21 +229,47 @@ void at_renderer_linear_color(const at_renderer *renderer, const float srgb[4],
     linear[3] = srgb[3]; /* Alpha is always linear */
 }
 
-/* Makes the screen the target of the next draws: starts it (clearing it) */
-/* the first time in the frame, or goes on after a pause.                 */
-static void ensure_screen(at_renderer *renderer) {
-    if (renderer->screen_active || renderer->depth_pass_image) {
+void at_renderer_begin_screen(at_renderer *renderer, bool clear) {
+    if (renderer->depth_pass_image) {
         return;
     }
+    if (renderer->screen_active) {
+        if (!clear) {
+            return; /* Already drawing into it */
+        }
+        at_renderer_pause_destination(renderer); /* Begun again, clearing */
+    }
 
-    float clear[4];
-    at_renderer_linear_color(renderer, renderer->clear_color, clear);
+    /* The first time in a frame it is always cleared: its old contents */
+    /* are gone (another frame's)                                       */
+    bool resume = renderer->screen_begun && !clear;
+
+    /* Cleared again in the middle of the frame: a new destination (e.g. */
+    /* the 3D renderer draws the sky again)                              */
+    if (renderer->screen_begun && !resume) {
+        renderer->screen_id      = ++renderer->destination_counter;
+        renderer->destination_id = renderer->screen_id;
+    }
+
+    float linear[4];
+    at_renderer_linear_color(renderer, renderer->clear_color, linear);
+
+    at_renderer_open_stat(renderer, renderer->screen_pass_name, renderer->swapchain.extent,
+                          false);
     at_vk_frame_begin_screen(&renderer->frames, &renderer->swapchain, &renderer->depth_image,
-                             clear, renderer->screen_begun);
+                             linear, resume);
 
     renderer->screen_begun  = true;
     renderer->screen_active = true;
     at_renderer_set_viewport(renderer, renderer->swapchain.extent);
+}
+
+/* Makes the screen the target of the next draws: starts it (clearing it) */
+/* the first time in the frame, or goes on after a pause.                 */
+static void ensure_screen(at_renderer *renderer) {
+    if (!renderer->screen_active) {
+        at_renderer_begin_screen(renderer, false);
+    }
 }
 
 /* Makes sure the next draw goes somewhere: the depth pass while one is   */
@@ -264,10 +292,12 @@ void at_renderer_pause_destination(at_renderer *renderer) {
     if (renderer->screen_active) {
         at_vk_frame_pause_screen(&renderer->frames);
         renderer->screen_active = false;
+        at_renderer_close_stat(renderer);
     }
     if (renderer->target_active) {
         vkCmdEndRendering(at_renderer_command_buffer(renderer));
         renderer->target_active = false;
+        at_renderer_close_stat(renderer);
     }
 }
 
@@ -460,6 +490,7 @@ bool at_renderer_begin_frame(at_renderer *renderer) {
     renderer->frame_number++;
     renderer->frame_started = true;
     reset_frame_state(renderer);
+    at_renderer_reset_stats(renderer);
 
     /* A new destination: this frame's screen */
     renderer->screen_id      = ++renderer->destination_counter;
@@ -477,13 +508,18 @@ void at_renderer_end_frame(at_renderer *renderer) {
         fprintf(stderr, "[archtype] A depth pass was still open at end_frame: closed\n");
         at_renderer_end_depth_pass(renderer);
     }
-    if (renderer->target) {
-        fprintf(stderr, "[archtype] A render target was still open at end_frame: closed\n");
-        at_renderer_end_target(renderer);
+    if (renderer->pass_open) {
+        fprintf(stderr, "[archtype] A pass was still open at end_frame: ended\n");
+        at_renderer_end_pass(renderer);
     }
 
-    /* Nothing drawn this frame: the screen is still cleared */
-    ensure_screen(renderer);
+    /* Nothing drawn into the screen this frame: it is still cleared. Then */
+    /* its rendering is ended (if it is open), so the image can be shown.  */
+    if (!renderer->screen_begun) {
+        ensure_screen(renderer);
+    }
+    at_renderer_pause_destination(renderer);
+    at_renderer_finish_stats(renderer);
 
     at_vk_frame_end(&renderer->frames, &renderer->context, &renderer->swapchain);
     renderer->frame_started = false;
@@ -494,7 +530,8 @@ void at_renderer_end_frame(at_renderer *renderer) {
 /* Depth passes (internal, see renderer_internal.h)                          */
 /* ------------------------------------------------------------------------ */
 
-bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target) {
+bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target,
+                                  const char *name) {
     if (!check_recording(renderer, "at_renderer_begin_depth_pass") || !target) {
         return false;
     }
@@ -540,6 +577,7 @@ bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target) {
     rendering_info.layerCount        = 1;
     rendering_info.pDepthAttachment  = &depth_attachment;
 
+    at_renderer_open_stat(renderer, name ? name : "depth", target->extent, true);
     vkCmdBeginRendering(command_buffer, &rendering_info);
 
     renderer->depth_pass_image = target;
@@ -555,6 +593,7 @@ void at_renderer_end_depth_pass(at_renderer *renderer) {
 
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
     vkCmdEndRendering(command_buffer);
+    at_renderer_close_stat(renderer);
 
     /* Everything written: shaders can read it now */
     at_vk_cmd_transition_image(command_buffer, renderer->depth_pass_image,
@@ -664,6 +703,7 @@ void at_renderer_draw(at_renderer *renderer, uint32_t vertex_count) {
     }
 
     vkCmdDraw(at_renderer_command_buffer(renderer), vertex_count, 1, 0, 0);
+    at_renderer_count_draw(renderer);
 }
 
 void at_renderer_draw_indexed(at_renderer *renderer, uint32_t index_count) {
@@ -676,4 +716,5 @@ void at_renderer_draw_indexed(at_renderer *renderer, uint32_t index_count) {
     }
 
     vkCmdDrawIndexed(at_renderer_command_buffer(renderer), index_count, 1, 0, 0, 0);
+    at_renderer_count_draw(renderer);
 }

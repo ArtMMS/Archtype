@@ -247,7 +247,8 @@ void at_r3d_render_shadows(at_renderer3d *renderer3d, float aspect, at_frame_uni
                                renderer3d->shadow_resolution, &texel);
 
     /* Draw every opaque caster, as seen from the light, into the map */
-    if (!at_renderer_begin_depth_pass(renderer, &renderer3d->shadow_map->image)) {
+    if (!at_renderer_begin_depth_pass(renderer, &renderer3d->shadow_map->image,
+                                      "shadow map")) {
         return;
     }
     at_renderer_bind_pipeline(renderer, renderer3d->shadow_pipeline);

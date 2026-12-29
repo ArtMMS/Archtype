@@ -190,3 +190,8 @@ target_link_libraries(sprites3d_c PRIVATE Archtype::archtype)
 # and a rear-view mirror, each drawn into a render target every frame
 add_executable(rendertarget3d_c c/rendertarget3d/main.c)
 target_link_libraries(rendertarget3d_c PRIVATE Archtype::archtype)
+
+# Render passes and post-processing: the scene into a render target, drawn
+# onto the screen through color effects, with the HUD in a pass on top
+add_executable(postfx3d_c c/postfx3d/main.c)
+target_link_libraries(postfx3d_c PRIVATE Archtype::archtype)

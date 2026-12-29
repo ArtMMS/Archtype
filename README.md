@@ -130,6 +130,7 @@ Executables are placed in `build/bin/`, next to the compiled shaders (`shaders/`
 | `hud3d_c` | 2D over 3D: a HUD on top of a 3D scene, and names, health bars, arrows at the edges of the screen and aim brackets that follow the 3D objects; Space hits the target under the crosshair. |
 | `sprites3d_c` | Sprites and billboards in 3D: a forest of pixel-art trees that face the camera (B: upright or flat to the screen), a campfire with fire and smoke particles, spinning coins from a sprite sheet, and flat sprites placed in the world. |
 | `rendertarget3d_c` | Render to texture: a security camera shown on a TV in the world (with a 2D "REC" drawn into it), a minimap seen from above and a rear-view mirror in the HUD; keys 1 to 3 turn each one on and off. |
+| `postfx3d_c` | Render passes and post-processing: the scene drawn into a render target, then onto the screen through color effects (keys 0 to 5: cinematic, noir, retro, dream, night vision; Space fades to black), with the HUD in its own pass listing the passes of each frame. |
 
 
 ## Technologies

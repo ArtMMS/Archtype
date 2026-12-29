@@ -41,10 +41,11 @@ bool at_vk_frame_begin(at_vk_frames          *frames,
                        const at_vk_swapchain *swapchain);
 
 /* Starts rendering into the swapchain image and depth_image (which must  */
-/* be the size of the swapchain). The first time in a frame (resume       */
-/* false), clears them: the image with clear_color (linear RGBA) and the  */
-/* depth buffer to 1 (the far plane). After at_vk_frame_pause_screen,     */
-/* resume true goes on drawing over what is there.                        */
+/* be the size of the swapchain). With resume false (always the first     */
+/* time in a frame), clears them: the image with clear_color (linear RGBA) */
+/* and the depth buffer to 1 (the far plane). After                       */
+/* at_vk_frame_pause_screen, resume true goes on drawing over what is     */
+/* there.                                                                 */
 void at_vk_frame_begin_screen(at_vk_frames          *frames,
                               const at_vk_swapchain *swapchain,
                               const at_vk_image     *depth_image,
@@ -55,8 +56,9 @@ void at_vk_frame_begin_screen(at_vk_frames          *frames,
 /* another image (a shadow map) in the middle of the frame.            */
 void at_vk_frame_pause_screen(at_vk_frames *frames);
 
-/* Finishes rendering into the swapchain image (it must be rendering:  */
-/* begun and not paused), submits the commands and presents the image. */
+/* Submits the frame's commands and presents the swapchain image. The   */
+/* image must have been begun this frame and be paused now               */
+/* (at_vk_frame_pause_screen), so nothing is being rendered.             */
 void at_vk_frame_end(at_vk_frames          *frames,
                      const at_vk_context   *context,
                      const at_vk_swapchain *swapchain);
