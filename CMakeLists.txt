@@ -158,6 +158,7 @@ add_library(archtype
     src/renderer/model.c
     src/renderer/obj_loader.c
     src/renderer/pipeline.c
+    src/renderer/render_target.c
     src/renderer/renderer.c
     src/renderer/renderer2d.c
     src/renderer/renderer3d.c

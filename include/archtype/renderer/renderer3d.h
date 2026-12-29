@@ -63,7 +63,8 @@ AT_EXTERN_C_BEGIN
  *
  * Sky (at_renderer3d_set_sky, see sky.h): a setting too. It doesn't light
  * anything by itself: add the lights and the ambient light that match it.
- * Only the first pass of a frame draws it.
+ * Only the first pass into each destination of a frame (the screen, or a
+ * render target) draws it.
  *
  * Billboards and sprites (at_renderer3d_draw_billboard and
  * at_renderer3d_draw_sprite, see sprite3d.h): flat images in the world,
@@ -94,7 +95,9 @@ AT_EXTERN_C_BEGIN
  * don't shimmer when seen far away or at an angle.
  *
  * begin/end can be used up to AT_RENDERER3D_MAX_PASSES times per frame,
- * e.g. with different cameras. Every pass shares the frame's depth buffer.
+ * e.g. with different cameras, or into render targets (render_target.h:
+ * each pass uses the size of where it draws for its aspect ratio). Passes
+ * into the same destination share its depth buffer.
  *
  * at_renderer3d_end binds its own pipelines and buffers: after it, bind
  * your pipeline and buffers again before calling at_renderer_draw or
@@ -106,7 +109,7 @@ AT_EXTERN_C_BEGIN
 /* Opaque 3D renderer handle. */
 typedef struct at_renderer3d at_renderer3d;
 
-#define AT_RENDERER3D_MAX_PASSES             4  /* begin/end pairs per frame */
+#define AT_RENDERER3D_MAX_PASSES             8  /* begin/end pairs per frame */
 #define AT_RENDERER3D_MAX_DIRECTIONAL_LIGHTS 4  /* Per pass                  */
 #define AT_RENDERER3D_MAX_POINT_LIGHTS       32 /* Per pass                  */
 #define AT_RENDERER3D_MAX_SPOT_LIGHTS        16 /* Per pass                  */

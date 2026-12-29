@@ -332,9 +332,12 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
     }
     renderer3d->active = false;
 
-    /* The sky is drawn by the frame's first pass only: later passes share */
-    /* its depth buffer, so they draw over it                              */
-    bool has_sky = renderer3d->sky.type != AT_SKY_NONE && renderer3d->pass_count == 0;
+    /* The sky is drawn by the first pass into each destination (the screen */
+    /* or a render target): later passes share its depth buffer, so they    */
+    /* draw over it                                                         */
+    at_renderer *renderer = renderer3d->renderer;
+    bool has_sky = renderer3d->sky.type != AT_SKY_NONE
+                && renderer3d->sky_destination != renderer->destination_id;
     if (renderer3d->item_count == 0 && !has_sky) {
         return;
     }
@@ -349,9 +352,8 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
         return;
     }
 
-    at_renderer *renderer     = renderer3d->renderer;
     at_buffer   *frame_buffer = renderer3d->frame_buffers[renderer3d->pass_count++];
-    VkExtent2D   extent       = renderer->swapchain.extent;
+    VkExtent2D   extent       = at_renderer_current_extent(renderer); /* Or render target */
     float        aspect       = extent.height > 0 ? (float)extent.width / (float)extent.height
                                                   : 1.0f;
 
@@ -384,6 +386,10 @@ void at_renderer3d_end(at_renderer3d *renderer3d) {
     /*    transparent ones.                                                */
     at_renderer_bind_uniform_buffer_in_set(renderer, 0, 0, frame_buffer);
     at_renderer_bind_texture_in_set(renderer, 0, 1, renderer3d->shadow_map);
+
+    if (has_sky) {
+        renderer3d->sky_destination = renderer->destination_id;
+    }
 
     bool     sky_drawn      = !has_sky;
     uint32_t bound_pipeline = AT_PIPELINE3D_COUNT; /* None yet */

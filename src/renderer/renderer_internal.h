@@ -7,6 +7,7 @@
 #include "archtype/renderer/renderer.h"
 #include "archtype/renderer/buffer.h"
 #include "archtype/renderer/pipeline.h"
+#include "archtype/renderer/render_target.h"
 #include "archtype/renderer/texture.h"
 
 #include "renderer/vulkan/vk_allocator.h"
@@ -32,12 +33,22 @@ struct at_renderer {
     at_pipeline       *bound_pipeline;
     bool               index_buffer_bound;
 
-    /* Where draws go. The screen (swapchain image) is started at the first */
-    /* draw of the frame, so other images can be drawn into before it; a    */
-    /* depth pass (e.g. a shadow map) pauses it while it lasts.             */
+    /* Where draws go: the screen (swapchain image) or a render target. The */
+    /* screen is started at the first draw of the frame, so other images    */
+    /* can be drawn into before it. A depth pass (e.g. a shadow map) pauses */
+    /* whichever is being drawn into while it lasts.                        */
     bool               screen_begun;     /* Started (and cleared) this frame   */
     bool               screen_active;    /* Being drawn into right now         */
+    at_render_target  *target;           /* Current render target, or NULL     */
+    bool               target_active;    /* Its rendering is open right now    */
     at_vk_image       *depth_pass_image; /* Target of the depth pass, or NULL  */
+
+    /* Identifies what draws go to: changes with every render target begun, */
+    /* and is the frame's screen_id while drawing to the screen. Lets other */
+    /* parts of the renderer do something once per destination (the sky).  */
+    uint64_t           destination_id;
+    uint64_t           screen_id;
+    uint64_t           destination_counter;
 
     /* Resources by set and binding, and which sets changed since the */
     /* last draw (their descriptor sets must be rebuilt)              */
@@ -90,6 +101,13 @@ struct at_texture {
     VkSampler   sampler;
 };
 
+struct at_render_target {
+    at_texture  *color;       /* Same format as the screen; what shaders sample */
+    at_vk_image  depth;       /* Same format as the screen's depth buffer       */
+    float        clear_color[4]; /* sRGB, as given by the user                  */
+    at_texture_options options;  /* For the sampler, when resized               */
+};
+
 /* Command buffer being recorded for the current frame. */
 static inline VkCommandBuffer at_renderer_command_buffer(const at_renderer *renderer) {
     return renderer->frames.frames[renderer->frames.current].command_buffer;
@@ -99,6 +117,30 @@ static inline VkCommandBuffer at_renderer_command_buffer(const at_renderer *rend
 static inline uint32_t at_renderer_frame_index(const at_renderer *renderer) {
     return renderer->frames.current;
 }
+
+/* Size of what draws go to now: the current render target, or the screen. */
+static inline VkExtent2D at_renderer_current_extent(const at_renderer *renderer) {
+    return renderer->target ? renderer->target->color->image.extent
+                            : renderer->swapchain.extent;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Destinations (renderer.c and render_target.c)                             */
+/* ------------------------------------------------------------------------ */
+
+/* Viewport and scissor covering an image of this size */
+void at_renderer_set_viewport(at_renderer *renderer, VkExtent2D extent);
+
+/* Stops the rendering into the screen or the render target for now (they  */
+/* go on where they stopped at the next draw), e.g. to draw a shadow map.  */
+void at_renderer_pause_destination(at_renderer *renderer);
+
+/* Goes on drawing into the current render target after a pause */
+void at_render_target_resume(at_renderer *renderer, at_render_target *target);
+
+/* clear_color as the target's images expect it (linear when sRGB) */
+void at_renderer_linear_color(const at_renderer *renderer, const float srgb[4],
+                              float linear[4]);
 
 /* ------------------------------------------------------------------------ */
 /* Depth passes (renderer.c): drawing into a depth image instead of the     */

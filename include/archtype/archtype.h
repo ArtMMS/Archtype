@@ -36,6 +36,7 @@
 #include "archtype/renderer/model.h"
 #include "archtype/renderer/buffer.h"
 #include "archtype/renderer/texture.h"
+#include "archtype/renderer/render_target.h"
 #include "archtype/renderer/shader.h"
 #include "archtype/renderer/pipeline.h"
 

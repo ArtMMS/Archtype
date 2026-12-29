@@ -185,3 +185,8 @@ target_link_libraries(hud3d_c PRIVATE Archtype::archtype)
 # smoke particles, sprite sheet coins and flat sprites placed in the world
 add_executable(sprites3d_c c/sprites3d/main.c)
 target_link_libraries(sprites3d_c PRIVATE Archtype::archtype)
+
+# Render to texture: a security camera shown on a TV in the world, a minimap
+# and a rear-view mirror, each drawn into a render target every frame
+add_executable(rendertarget3d_c c/rendertarget3d/main.c)
+target_link_libraries(rendertarget3d_c PRIVATE Archtype::archtype)

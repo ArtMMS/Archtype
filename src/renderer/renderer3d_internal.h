@@ -109,6 +109,8 @@ struct at_renderer3d {
     /* Sky (renderer3d_sky.c) */
     at_sky               sky;
     at_pipeline         *sky_pipeline;
+    uint64_t             sky_destination; /* Where the sky was last drawn      */
+                                          /* (renderer's destination_id)       */
 
     /* Billboards and sprites (renderer3d_sprites.c): a 1 x 1 quad */
     at_mesh             *quad;

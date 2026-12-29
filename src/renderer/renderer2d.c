@@ -504,7 +504,7 @@ void at_renderer2d_begin(at_renderer2d *renderer2d, const at_camera2d *camera) {
         camera = &default_camera;
     }
 
-    VkExtent2D extent = renderer->swapchain.extent;
+    VkExtent2D extent = at_renderer_current_extent(renderer); /* Screen or render target */
     renderer2d->view_projection = at_camera2d_view_projection(camera, (float)extent.width,
                                                               (float)extent.height);
     renderer2d->zoom   = camera->zoom > 0.0f ? camera->zoom : 1.0f;

@@ -27,8 +27,10 @@ AT_API at_renderer *at_renderer_create(const at_renderer_desc *desc);
 /* before this.                                                            */
 AT_API void at_renderer_destroy(at_renderer *renderer);
 
-/* Gets the size in pixels of the images being drawn (the window size,  */
-/* unless it was just resized). Useful for aspect ratios.               */
+/* Gets the size in pixels of what is being drawn into: the window (as of */
+/* the last frame begun), or the render target begun with                 */
+/* at_renderer_begin_target (see render_target.h). Useful for aspect      */
+/* ratios.                                                                */
 AT_API void at_renderer_get_size(const at_renderer *renderer, uint32_t *width, uint32_t *height);
 
 /* Sets the color the screen is cleared to at the start of each frame.   */

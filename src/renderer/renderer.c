@@ -61,7 +61,7 @@ static bool recreate_swapchain(at_renderer *renderer, uint32_t width, uint32_t h
 
 /* Viewport and scissor are dynamic: they cover the whole image being drawn */
 /* into, so pipelines don't need to be recreated when the window is resized. */
-static void set_viewport_and_scissor(at_renderer *renderer, VkExtent2D extent) {
+void at_renderer_set_viewport(at_renderer *renderer, VkExtent2D extent) {
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
 
     VkViewport viewport;
@@ -114,6 +114,8 @@ static void reset_frame_state(at_renderer *renderer) {
     renderer->index_buffer_bound = false;
     renderer->screen_begun       = false;
     renderer->screen_active      = false;
+    renderer->target             = NULL;
+    renderer->target_active      = false;
     renderer->depth_pass_image   = NULL;
     memset(renderer->bound_buffers, 0, sizeof(renderer->bound_buffers));
     memset(renderer->bound_textures, 0, sizeof(renderer->bound_textures));
@@ -216,32 +218,57 @@ static bool prepare_descriptors(at_renderer *renderer) {
     return true;
 }
 
-/* The clear color as the swapchain expects it */
-static void linear_clear_color(const at_renderer *renderer, float clear[4]) {
+void at_renderer_linear_color(const at_renderer *renderer, const float srgb[4],
+                              float linear[4]) {
     for (int i = 0; i < 3; ++i) {
-        clear[i] = is_srgb_format(renderer->swapchain.format)
-                 ? srgb_to_linear(renderer->clear_color[i])
-                 : renderer->clear_color[i];
+        linear[i] = is_srgb_format(renderer->swapchain.format) ? srgb_to_linear(srgb[i])
+                                                               : srgb[i];
     }
-    clear[3] = renderer->clear_color[3]; /* Alpha is always linear */
+    linear[3] = srgb[3]; /* Alpha is always linear */
 }
 
 /* Makes the screen the target of the next draws: starts it (clearing it) */
-/* the first time in the frame, or goes on after a depth pass paused it.  */
-/* Not during a depth pass: its draws go to its image.                    */
+/* the first time in the frame, or goes on after a pause.                 */
 static void ensure_screen(at_renderer *renderer) {
     if (renderer->screen_active || renderer->depth_pass_image) {
         return;
     }
 
     float clear[4];
-    linear_clear_color(renderer, clear);
+    at_renderer_linear_color(renderer, renderer->clear_color, clear);
     at_vk_frame_begin_screen(&renderer->frames, &renderer->swapchain, &renderer->depth_image,
                              clear, renderer->screen_begun);
 
     renderer->screen_begun  = true;
     renderer->screen_active = true;
-    set_viewport_and_scissor(renderer, renderer->swapchain.extent);
+    at_renderer_set_viewport(renderer, renderer->swapchain.extent);
+}
+
+/* Makes sure the next draw goes somewhere: the depth pass while one is   */
+/* open, else the current render target (resumed after a pause), else the */
+/* screen                                                                 */
+static void ensure_destination(at_renderer *renderer) {
+    if (renderer->depth_pass_image) {
+        return;
+    }
+    if (renderer->target) {
+        if (!renderer->target_active) {
+            at_render_target_resume(renderer, renderer->target);
+        }
+        return;
+    }
+    ensure_screen(renderer);
+}
+
+void at_renderer_pause_destination(at_renderer *renderer) {
+    if (renderer->screen_active) {
+        at_vk_frame_pause_screen(&renderer->frames);
+        renderer->screen_active = false;
+    }
+    if (renderer->target_active) {
+        vkCmdEndRendering(at_renderer_command_buffer(renderer));
+        renderer->target_active = false;
+    }
 }
 
 /* Shared checks for every draw call */
@@ -249,7 +276,7 @@ static bool prepare_draw(at_renderer *renderer, const char *function) {
     if (!check_recording(renderer, function)) {
         return false;
     }
-    ensure_screen(renderer);
+    ensure_destination(renderer);
     if (!renderer->bound_pipeline) {
         fprintf(stderr, "[archtype] %s called without a bound pipeline\n", function);
         return false;
@@ -371,11 +398,12 @@ void at_renderer_destroy(at_renderer *renderer) {
 }
 
 void at_renderer_get_size(const at_renderer *renderer, uint32_t *width, uint32_t *height) {
+    VkExtent2D extent = at_renderer_current_extent(renderer);
     if (width) {
-        *width = renderer->swapchain.extent.width;
+        *width = extent.width;
     }
     if (height) {
-        *height = renderer->swapchain.extent.height;
+        *height = extent.height;
     }
 }
 
@@ -432,6 +460,10 @@ bool at_renderer_begin_frame(at_renderer *renderer) {
     renderer->frame_number++;
     renderer->frame_started = true;
     reset_frame_state(renderer);
+
+    /* A new destination: this frame's screen */
+    renderer->screen_id      = ++renderer->destination_counter;
+    renderer->destination_id = renderer->screen_id;
     return true;
 }
 
@@ -444,6 +476,10 @@ void at_renderer_end_frame(at_renderer *renderer) {
     if (renderer->depth_pass_image) {
         fprintf(stderr, "[archtype] A depth pass was still open at end_frame: closed\n");
         at_renderer_end_depth_pass(renderer);
+    }
+    if (renderer->target) {
+        fprintf(stderr, "[archtype] A render target was still open at end_frame: closed\n");
+        at_renderer_end_target(renderer);
     }
 
     /* Nothing drawn this frame: the screen is still cleared */
@@ -469,11 +505,9 @@ bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target) {
 
     VkCommandBuffer command_buffer = at_renderer_command_buffer(renderer);
 
-    /* Pause the screen; the next draw after the pass resumes it */
-    if (renderer->screen_active) {
-        at_vk_frame_pause_screen(&renderer->frames);
-        renderer->screen_active = false;
-    }
+    /* Pause the screen or render target; the next draw after the pass */
+    /* resumes it                                                       */
+    at_renderer_pause_destination(renderer);
 
     /* The old contents don't matter: the image is cleared. The barrier   */
     /* also waits for shaders still reading it, from earlier in this      */
@@ -509,7 +543,7 @@ bool at_renderer_begin_depth_pass(at_renderer *renderer, at_vk_image *target) {
     vkCmdBeginRendering(command_buffer, &rendering_info);
 
     renderer->depth_pass_image = target;
-    set_viewport_and_scissor(renderer, target->extent);
+    at_renderer_set_viewport(renderer, target->extent);
     return true;
 }
 
