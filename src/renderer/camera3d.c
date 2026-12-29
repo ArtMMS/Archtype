@@ -132,6 +132,37 @@ bool at_camera3d_world_to_screen(const at_camera3d *camera, at_vec3 world,
     return true;
 }
 
+bool at_camera3d_project(const at_camera3d *camera, at_vec3 world, float viewport_width,
+                         float viewport_height, at_vec3 *out) {
+    at_vec2 screen;
+    if (!at_camera3d_world_to_screen(camera, world, viewport_width, viewport_height, &screen)) {
+        return false;
+    }
+    if (out) {
+        /* Distance along where the camera looks (not straight-line distance) */
+        float depth = at_vec3_dot(at_vec3_sub(world, camera->position),
+                                  at_camera3d_forward(camera));
+        *out = at_vec3_make(screen.x, screen.y, depth);
+    }
+    return true;
+}
+
+at_vec2 at_camera3d_screen_direction(const at_camera3d *camera, at_vec3 world) {
+    /* In the camera's own space, x goes right and y up on screen whether  */
+    /* the point is in front or behind; the projection only scales them by */
+    /* the same factor in pixels, so their direction is the screen's       */
+    at_vec3 offset = at_vec3_sub(world, camera->position);
+    float   x      = at_vec3_dot(offset, at_camera3d_right(camera));
+    float   y      = -at_vec3_dot(offset, at_camera3d_up(camera)); /* Screen Y is down */
+    float   length = sqrtf(x * x + y * y);
+
+    if (length <= AT_EPSILON) {
+        bool behind = at_vec3_dot(offset, at_camera3d_forward(camera)) < 0.0f;
+        return behind ? at_vec2_make(0.0f, 1.0f) : at_vec2_zero();
+    }
+    return at_vec2_make(x / length, y / length);
+}
+
 void at_camera3d_screen_to_ray(const at_camera3d *camera, at_vec2 screen,
                                float viewport_width, float viewport_height,
                                at_vec3 *origin, at_vec3 *direction) {

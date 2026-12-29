@@ -175,3 +175,8 @@ endif()
 # (shadow mapping with soft edges); F turns them on and off
 add_executable(shadows3d_c c/shadows3d/main.c)
 target_link_libraries(shadows3d_c PRIVATE Archtype::archtype)
+
+# 2D over 3D: a HUD on top of a 3D scene, and names, health bars, off-screen
+# arrows and aim brackets attached to 3D objects
+add_executable(hud3d_c c/hud3d/main.c)
+target_link_libraries(hud3d_c PRIVATE Archtype::archtype)

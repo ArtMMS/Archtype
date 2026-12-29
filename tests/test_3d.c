@@ -144,6 +144,53 @@ static void test_camera3d_screen(void) {
     CHECK(at_vec3_dot(to_point, direction) > 0.99999f);
 }
 
+static void test_camera3d_project(void) {
+    const float width  = 1280.0f;
+    const float height = 720.0f;
+
+    at_camera3d camera = at_camera3d_make();
+    camera.position    = at_vec3_make(0.0f, 2.0f, 10.0f);
+    at_camera3d_look_at(&camera, at_vec3_make(0.0f, 2.0f, 0.0f), at_vec3_up());
+
+    /* Same position as world_to_screen, and the distance along the view */
+    at_vec3 point  = at_vec3_make(1.5f, 3.0f, -2.0f);
+    at_vec2 screen = at_vec2_zero();
+    at_vec3 out    = at_vec3_zero();
+    at_camera3d_world_to_screen(&camera, point, width, height, &screen);
+    CHECK(at_camera3d_project(&camera, point, width, height, &out));
+    CHECK(at_nearly_equalf(out.x, screen.x, 1e-3f) && at_nearly_equalf(out.y, screen.y, 1e-3f));
+    CHECK(at_nearly_equalf(out.z, 12.0f, 1e-4f)); /* From z = 10 to z = -2 */
+
+    /* Behind the camera: false, untouched */
+    at_vec3 untouched = at_vec3_make(-7.0f, -7.0f, -7.0f);
+    CHECK(!at_camera3d_project(&camera, at_vec3_make(0.0f, 2.0f, 20.0f), width, height,
+                               &untouched));
+    CHECK(untouched.x == -7.0f && untouched.z == -7.0f);
+
+    /* Directions on screen (Y down): right, up, and behind on the left */
+    at_vec2 right = at_camera3d_screen_direction(&camera, at_vec3_make(5.0f, 2.0f, 0.0f));
+    CHECK(at_nearly_equalf(right.x, 1.0f, 1e-5f) && at_nearly_equalf(right.y, 0.0f, 1e-5f));
+
+    at_vec2 up = at_camera3d_screen_direction(&camera, at_vec3_make(0.0f, 9.0f, 0.0f));
+    CHECK(at_nearly_equalf(up.x, 0.0f, 1e-5f) && at_nearly_equalf(up.y, -1.0f, 1e-5f));
+
+    at_vec2 behind_left = at_camera3d_screen_direction(&camera,
+                                                       at_vec3_make(-3.0f, 2.0f, 30.0f));
+    CHECK(behind_left.x < -0.99f);
+
+    /* The direction of a visible point matches where it is drawn */
+    at_vec2 seen  = at_camera3d_screen_direction(&camera, point);
+    at_vec2 drawn = at_vec2_normalize(at_vec2_make(screen.x - width * 0.5f,
+                                                   screen.y - height * 0.5f));
+    CHECK(at_nearly_equalf(seen.x, drawn.x, 1e-4f) && at_nearly_equalf(seen.y, drawn.y, 1e-4f));
+
+    /* Right on the axis: (0, 0) in front, down behind */
+    at_vec2 ahead = at_camera3d_screen_direction(&camera, at_vec3_make(0.0f, 2.0f, 0.0f));
+    at_vec2 back  = at_camera3d_screen_direction(&camera, at_vec3_make(0.0f, 2.0f, 15.0f));
+    CHECK(ahead.x == 0.0f && ahead.y == 0.0f);
+    CHECK(back.x == 0.0f && back.y == 1.0f);
+}
+
 static void test_fly_camera(void) {
     /* Yaw 0 looks down -Z; positive yaw turns left; positive pitch looks up */
     at_camera3d camera = at_camera3d_make();
@@ -183,6 +230,7 @@ int main(void) {
     test_camera3d_defaults();
     test_camera3d_look_at();
     test_camera3d_screen();
+    test_camera3d_project();
     test_fly_camera();
 
     if (s_failures > 0) {

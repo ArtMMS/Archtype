@@ -50,6 +50,16 @@ AT_EXTERN_C_BEGIN
  * camera and once with a fixed camera for the HUD. Layers only sort inside
  * one begin/end: everything in a later begin/end is drawn on top.
  *
+ * 2D and 3D in the same frame: the 2D renderer doesn't test or write the
+ * depth buffer, so what decides what is on top is the order:
+ *   - 2D drawn after at_renderer3d_end goes over the 3D scene: a HUD, menus,
+ *     or 2D attached to 3D objects (names, health bars). To place 2D over a
+ *     point of the world, at_camera3d_project gives its screen position (and
+ *     distance), and at_camera2d_screen_to_world turns that into the HUD
+ *     camera's units (see examples/c/hud3d).
+ *   - 2D drawn before at_renderer3d_begin is a background: the 3D scene
+ *     covers it where it draws (and a sky covers all of it).
+ *
  * at_renderer2d_end binds its own pipeline and buffers: after it, bind
  * your pipeline and buffers again before calling at_renderer_draw or
  * at_renderer_draw_indexed.

@@ -60,6 +60,22 @@ AT_API bool at_camera3d_world_to_screen(const at_camera3d *camera, at_vec3 world
                                         float viewport_width, float viewport_height,
                                         at_vec2 *screen);
 
+/* Like at_camera3d_world_to_screen, with the depth too: out->x and out->y */
+/* are the screen position (pixels, Y down) and out->z the distance in     */
+/* front of the camera, along where it looks. Useful to put 2D over 3D     */
+/* objects (names, health bars) and to size or fade it with the distance.  */
+/* Returns false, leaving *out unchanged, if the point is behind the       */
+/* camera. Points in front but past the edges of the screen still return   */
+/* true: compare the position with the viewport to know if it is visible.  */
+AT_API bool at_camera3d_project(const at_camera3d *camera, at_vec3 world,
+                                float viewport_width, float viewport_height, at_vec3 *out);
+
+/* Which way a world point is on screen, from the center (unit length, Y  */
+/* down), also when it is off the screen or behind the camera: e.g. for   */
+/* an arrow at the edge of the screen pointing to a target. A point right */
+/* in front of the camera gives (0, 0); right behind it, (0, 1) (down).   */
+AT_API at_vec2 at_camera3d_screen_direction(const at_camera3d *camera, at_vec3 world);
+
 /* Ray from the camera through a screen position (pixels, Y down), e.g. to */
 /* find what is under the mouse. origin is on the near plane; direction is */
 /* unit length. Either pointer may be NULL.                                */
